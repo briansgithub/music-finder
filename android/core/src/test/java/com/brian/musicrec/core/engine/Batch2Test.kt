@@ -106,7 +106,7 @@ class Batch2Test {
         assertEquals(p0 + 1, (e.stats()["profiles"] as Map<*, *>)["personal"])
         // utilities: dislike → negative artist family
         val st = Affinity.stats(listOf(Affinity.Judgment("k", "dislike", listOf("artist:$ak"))))
-        assertEquals(-1.0 / (1 + 5.0), st.family("artist", listOf("artist:$ak")), 1e-12)
+        assertEquals(-1.0 / (1 + Affinity.KAPPA["artist"]!!), st.family("artist", listOf("artist:$ak")), 1e-12)
         assertEquals("p(like) 63%", Affinity.matchLabel(0.0, 50, 0.63, false))
     }
 
@@ -152,7 +152,7 @@ class Batch2Test {
         }
         val e = engine(net = net)
         e.lastfmApiKey = ""
-        val rep = e.refill()
+        val rep = e.refill(enableExtendedSources = false)
         assertTrue(rep.notes.any { "Last.fm key not set" in it })
         val mb = rep.funnel["musicbrainz_fresh"]!!
         assertTrue("added ${rep.funnel}", (mb["added"] ?: 0) >= 1)
@@ -163,7 +163,7 @@ class Batch2Test {
         assertEquals("2026-10-20", added.externalIds["original_date"])
         // a second refill hits the cache, not the network
         val n = calls.size
-        e.refill()
+        e.refill(enableExtendedSources = false)
         assertEquals(n, calls.size)
     }
 
@@ -198,7 +198,7 @@ class Batch2Test {
         val e = engine(net = net)
         e.rateShown(e.next()!!, "love")
         e.lastfmApiKey = "k123"
-        val rep = e.refill()
+        val rep = e.refill(enableExtendedSources = false)
         assertEquals(1, rep.funnel["lastfm_similar"]!!["added"])
         assertTrue(e.store.candidates("proven").any { it.title == "Sim Song Zq" })
         assertTrue(e.store.metaWithPrefix("lfm_listeners:track:").isNotEmpty())

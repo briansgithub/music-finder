@@ -2,7 +2,7 @@ package com.brian.musicrec.core.engine
 
 /** Port of `musicrec.config` constants used by ranking. */
 object EngineConfig {
-    const val VERSION = "1.3.0-android"
+    const val VERSION = "2.0.0-android"
     const val PROVEN_MIN_CONFIDENCE = 0.45
     const val PROVEN_MIN_SOURCES = 2
     const val FRESH_DAYS = 30

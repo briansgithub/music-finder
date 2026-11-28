@@ -168,7 +168,7 @@ class Recommender:
             adventurous=adventurous, genre=genre, dials=dials, calib=calib,
             min_confidence=self.fresh_min_confidence, days=fresh_days,
         )
-        m = aff.build_model(self.conn, all_pool)
+        m = aff.build_model(self.conn, all_pool, artist_dislikes=aw)
         self.model = m
         # Artist spacing is done per card by MMR (diversity.py), not by dropping candidates.
         self._cache_proven = aff.rank(m, proven)
@@ -222,7 +222,7 @@ class Recommender:
             return None
         pool = self._cache_fresh if chosen == "fresh" else self._cache_proven
         m = self.model
-        pk = div.pick(pool, self.history, m.stats) if m else None
+        pk = div.pick(pool, self.history, m.stats, m.known_artists) if m else None
         if pk is None:
             return None
         cand = pk.cand
@@ -230,7 +230,7 @@ class Recommender:
         self._cache_proven = [c for c in self._cache_proven if c.key() != cand.key()]
         self._cache_fresh = [c for c in self._cache_fresh if c.key() != cand.key()]
         self.session.record_served(cand.artist, cand.title)
-        self.history.append(div.served(cand))
+        self.history.append(div.served(cand, m.known_artists))
         parts = aff.parts(m, cand)
         metrics = dict(cand.metrics or {})
         metrics["_log"] = aff.log_blob(

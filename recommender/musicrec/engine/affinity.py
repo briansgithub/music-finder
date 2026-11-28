@@ -1,37 +1,46 @@
-"""Batch-2 personal affinity (port-parity with Android ``Affinity.kt``). No AI/LLM.
+"""Personal affinity v2 (port-parity with Android ``Affinity.kt``). No AI/LLM.
 
 * One active judgment per recording (latest love/like/meh/dislike/skip);
   utilities love 1, like 0.5, meh -0.25, dislike -1, skip none.
 * Shrinkage feature stats: N (judged recordings with the feature) and S (sum of
-  utilities); shrunk mean S/(N+kappa), confidence N/(N+kappa); kappa tag 8,
-  artist 5, label 20; channel features off.
+  utilities); shrunk mean S/(N+kappa), confidence N/(N+kappa); kappa tag 4,
+  artist 2.5, label 10; channel features off.
 * Family score = confidence-weighted average of shrunk means.
+* Seed profile = sanitized non-holdout seed artists + positive ratings
+  (love +1.5, like +0.75), capped at 1.0 (SEED_CAP = 3.0).
 * Seed similarity = weighted Jaccard (candidate support) of the candidate artist
-  vector (self 1.0, related 0.5) vs. the seed profile (count/3 capped at 1);
-  IDF over the pool, capped at 3.
-* affinity Z = 0.55 seed + 0.25 tags + 0.15 artist + 0.05 label;
-  selection = Z + 0.1 * tanh(legacy_score / 4); p_like = calibrated confidence.
-
-Stats are re-derived from the ratings table on every pool build so Undo stays exact.
+  vector (self 1.0, related 0.85) vs. the seed profile; IDF capped at 3.
+* Collaborative score = track-level CF (Last.fm track.getSimilar), ListenBrainz
+  session CF, and multi-source agreement.
+* Adaptive weights smoothly shift from static seed prior toward learned tags,
+  artists, and collaborative signals as ratings grow.
+* Direct Dislike artist penalty, optional discovery bias, session vibe momentum,
+  and Seed Radio boost apply directly to selection.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 from ..models import Candidate
+from ..tags.sanitize import is_plausible_artist
 
-MODEL_VERSION = "affinity-1"
+MODEL_VERSION = "affinity-2"
 UTILITY: dict[str, Optional[float]] = {"love": 1.0, "like": 0.5, "meh": -0.25, "dislike": -1.0, "skip": None}
-KAPPA = {"tag": 8.0, "artist": 5.0, "label": 20.0}
-W_SEED, W_TAGS, W_ARTIST, W_LABEL = 0.55, 0.25, 0.15, 0.05
+KAPPA = {"tag": 4.0, "artist": 2.5, "label": 10.0}
 SEED_CAP = 3.0
 IDF_CAP = 3.0
-RELATED_WEIGHT = 0.5
+RELATED_WEIGHT = 0.85
 LEGACY_WEIGHT = 0.1
+DISLIKE_DIRECT_SCALE = 0.5
 MATCH_LABEL_MIN_RATINGS = 50
 FEATURE_CACHE_PREFIX = "feat:"
+
+DISCOVERY_SOURCES = frozenset({
+    "deezer", "deezer_fresh", "listenbrainz", "lastfm", "lastfm_track_sim",
+    "musicbrainz", "musicbrainz_fresh", "bandcamp", "soundcloud", "youtube_newpipe",
+})
 
 
 def _k(s: str) -> str:
@@ -132,14 +141,43 @@ def stats(active: Iterable[Judgment], utility: dict = UTILITY) -> Stats:
     return Stats(n, s, judged)
 
 
-def seed_profile(seed_artist_counts: dict[str, int]) -> dict[str, float]:
-    counts: dict[str, int] = {}
+def sanitized_seed_counts(seed_artist_counts: dict[str, int]) -> dict[str, int]:
+    out: dict[str, int] = {}
     for a, c in seed_artist_counts.items():
+        if not is_plausible_artist(a):
+            continue
+        out[a] = out.get(a, 0) + int(c)
+    return out
+
+
+def seed_profile(
+    seed_artist_counts: dict[str, int],
+    active: Iterable[Judgment] = (),
+) -> dict[str, float]:
+    counts: dict[str, float] = {}
+    for a, c in sanitized_seed_counts(seed_artist_counts).items():
         k = artist_key(a)
         if not k:
             continue
-        counts["artist:" + k] = counts.get("artist:" + k, 0) + c
+        counts["artist:" + k] = counts.get("artist:" + k, 0.0) + float(c)
+    for j in active:
+        bonus = 1.5 if j.rating == "love" else (0.75 if j.rating == "like" else 0.0)
+        if bonus <= 0.0:
+            continue
+        for f in j.features:
+            if type_of(f) == "artist":
+                counts[f] = counts.get(f, 0.0) + bonus
+                break
     return {k: min(1.0, v / SEED_CAP) for k, v in counts.items()}
+
+
+def known_artists_from_seeds(seed_artist_counts: dict[str, int]) -> set[str]:
+    out: set[str] = set()
+    for a in sanitized_seed_counts(seed_artist_counts):
+        k = artist_key(a)
+        if k:
+            out.add(k)
+    return out
 
 
 def seed_vector(c: Candidate) -> dict[str, float]:
@@ -148,6 +186,8 @@ def seed_vector(c: Candidate) -> dict[str, float]:
     if a:
         v["artist:" + a] = 1.0
     for r in c.related_to_artists or []:
+        if not is_plausible_artist(r):
+            continue
         k = artist_key(r)
         if not k:
             continue
@@ -174,12 +214,25 @@ def seed_similarity(c: Candidate, profile: dict[str, float], idf_map: dict[str, 
     return num / den if den > 0 else 0.0
 
 
+def collab_score(c: Candidate) -> float:
+    sig = c.source_signals or {}
+    track_sim = max(0.0, min(1.0, float(sig.get("lastfm_track_sim", 0.0) or 0.0)))
+    lb_sim = max(0.0, min(1.0, float(sig.get("listenbrainz", 0.0) or 0.0)))
+    lfm_sim = max(0.0, min(1.0, float(sig.get("lastfm", 0.0) or 0.0)))
+    n_disc = sum(1 for k, v in sig.items() if k in DISCOVERY_SOURCES and (v or 0.0) > 0.0)
+    multi = min(1.0, max(0, n_disc - 1) * 0.35)
+    return min(1.0, 0.50 * track_sim + 0.30 * max(lb_sim, lfm_sim * 0.8) + 0.20 * multi)
+
+
 @dataclass
 class Model:
     stats: Stats
     profile: dict[str, float]
     idf: dict[str, float]
     ratings_count: int
+    known_artists: set[str] = field(default_factory=set)
+    artist_dislikes: dict[str, float] = field(default_factory=dict)
+    discovery_bias: float = 0.5
 
 
 @dataclass
@@ -188,7 +241,18 @@ class Parts:
     tags: float
     artist: float
     label: float
+    collab: float
     z: float
+
+
+def weights_for(ratings_count: int) -> tuple[float, float, float, float, float]:
+    rw = float(ratings_count) / (float(ratings_count) + 25.0) if ratings_count > 0 else 0.0
+    w_seed = 0.45 * (1.0 - 0.45 * rw)
+    w_tags = 0.22 + 0.16 * rw
+    w_artist = 0.15 + 0.06 * rw
+    w_collab = 0.14
+    w_label = 0.04
+    return w_seed, w_tags, w_artist, w_collab, w_label
 
 
 def parts(m: Model, c: Candidate) -> Parts:
@@ -197,20 +261,41 @@ def parts(m: Model, c: Candidate) -> Parts:
     tg = m.stats.family("tag", f)
     ar = m.stats.family("artist", f)
     lb = m.stats.family("label", f)
-    z = W_SEED * seed + W_TAGS * tg + W_ARTIST * ar + W_LABEL * lb
-    return Parts(seed, tg, ar, lb, z)
+    col = collab_score(c)
+    w_seed, w_tags, w_artist, w_collab, w_label = weights_for(m.ratings_count)
+    z = w_seed * seed + w_tags * tg + w_artist * ar + w_collab * col + w_label * lb
+    return Parts(seed, tg, ar, lb, col, z)
 
 
-def apply(m: Model, c: Candidate) -> Parts:
+def apply(
+    m: Model,
+    c: Candidate,
+    *,
+    session_vibe: float = 0.0,
+    radio_boost: float = 0.0,
+) -> Parts:
     p = parts(m, c)
+    ak = artist_key(c.artist)
+    novel = ak not in m.known_artists
+    disc_delta = (m.discovery_bias - 0.5) * (0.24 if novel else -0.24)
+    aw = m.artist_dislikes.get("artist:" + ak, 0.0)
+    dislike_pen = DISLIKE_DIRECT_SCALE * aw if aw < 0.0 else 0.0
     c.affinity = p.z
-    c.selection = p.z + LEGACY_WEIGHT * math.tanh(c.score / 4.0)
+    c.selection = p.z + LEGACY_WEIGHT * math.tanh(c.score / 4.0) + disc_delta + dislike_pen + session_vibe + radio_boost
     return p
 
 
-def rank(m: Model, pool: list[Candidate]) -> list[Candidate]:
+def rank(
+    m: Model,
+    pool: list[Candidate],
+    *,
+    vibe_fn=None,
+    radio_fn=None,
+) -> list[Candidate]:
     for c in pool:
-        apply(m, c)
+        sv = float(vibe_fn(c)) if vibe_fn else 0.0
+        rb = float(radio_fn(c)) if radio_fn else 0.0
+        apply(m, c, session_vibe=sv, radio_boost=rb)
     return sorted(pool, key=lambda c: (-c.selection, -c.confidence))
 
 
@@ -258,9 +343,18 @@ def seed_artist_counts(conn) -> dict[str, int]:
     return {r["artist"]: int(r["c"]) for r in conn.execute(q)}
 
 
-def build_model(conn, pool: list[Candidate]) -> Model:
+def build_model(conn, pool: list[Candidate], *, artist_dislikes: dict[str, float] | None = None, discovery_bias: float = 0.5) -> Model:
     active = personal_judgments(conn)
-    return Model(stats(active), seed_profile(seed_artist_counts(conn)), idf(pool), len(active))
+    sc = seed_artist_counts(conn)
+    return Model(
+        stats(active),
+        seed_profile(sc, active),
+        idf(pool),
+        len(active),
+        known_artists=known_artists_from_seeds(sc),
+        artist_dislikes=artist_dislikes or {},
+        discovery_bias=discovery_bias,
+    )
 
 
 def log_blob(session_id: str, model_version: str, c: Candidate, p: Parts, slot: str, slot_no: int,
@@ -269,6 +363,6 @@ def log_blob(session_id: str, model_version: str, c: Candidate, p: Parts, slot: 
         "session": session_id, "model": model_version, "slot": slot, "slot_no": slot_no,
         "lane_choice": lane_choice, "affinity": c.affinity, "selection": c.selection,
         "p_like": c.confidence, "legacy_score": c.score, "mmr_penalty": mmr_penalty,
-        "spacing_relaxed": relaxed, "seed": p.seed, "tags": p.tags, "artist": p.artist, "label": p.label,
+        "spacing_relaxed": relaxed, "seed": p.seed, "tags": p.tags, "artist": p.artist,
+        "label": p.label, "collab": p.collab,
     }
-

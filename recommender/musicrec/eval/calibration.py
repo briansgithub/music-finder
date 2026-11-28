@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-RATING_POS = {"love": 1.0, "like": 1.0, "meh": 0.0, "skip": 0.0, "dislike": 0.0}
+RATING_POS = {"love": 1.0, "like": 1.0, "meh": 0.0, "dislike": 0.0}
 
 
 def fit_calibration(conn) -> dict[str, Any]:

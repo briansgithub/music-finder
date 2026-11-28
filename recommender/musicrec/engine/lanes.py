@@ -145,7 +145,7 @@ def select_fresh(
         if is_reissue_or_old(
             title=c.title, album=c.album, release_date=c.release_date,
             original_date=c.external_ids.get("original_date"),
-            fresh_days=fresh_days,
+            fresh_days=fresh_days, today=date.today(), artist=c.artist,
         ):
             reissue_rejects += 1
             continue
@@ -169,6 +169,15 @@ def select_fresh(
             c, weights, lane="fresh", obscurity=obscurity,
             adventurous=adventurous, genre=genre, dials=dials, calib=calib, metrics=metrics,
         )
+        chart_only = (
+            c.source_signals.get("deezer_chart", 0) > 0
+            and c.source_signals.get("deezer_fresh", 0) <= 0
+            and c.source_signals.get("musicbrainz_fresh", 0) <= 0
+            and c.source_signals.get("watched_artist", 0) <= 0
+        )
+        if chart_only and c.source_signals.get("artist_overlap", 0) < 0.25:
+            weak += 1
+            continue
         if c.source_signals.get("artist_overlap", 0) < 0.15 and c.source_signals.get("freshness", 0) < 0.5:
             weak += 1
             continue

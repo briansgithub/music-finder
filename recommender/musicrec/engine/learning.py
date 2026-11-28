@@ -76,7 +76,7 @@ def update_from_rating(
     cluster: str = "",
 ) -> None:
     """Incremental Beta / weight update with shrinkage toward global."""
-    if rating == "not_now":
+    if rating in ("not_now", "skip"):
         return  # no taste penalty
     ensure_priors(conn)
     success = RATING_VALUE.get(rating)
@@ -119,7 +119,7 @@ def update_from_rating(
 
 def affected_weight_keys(features: dict[str, float], rating: str, lane: str = "", cluster: str = "") -> list[tuple[str, str]]:
     """(scope, feature) rows update_from_rating would write — for exact undo snapshots."""
-    if rating == "not_now" or RATING_VALUE.get(rating) is None:
+    if rating in ("not_now", "skip") or RATING_VALUE.get(rating) is None:
         return []
     scopes = ["global"] + ([f"lane:{lane}"] if lane else []) + ([f"cluster:{cluster}"] if cluster else [])
     out: list[tuple[str, str]] = []
