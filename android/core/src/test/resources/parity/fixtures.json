@@ -16228,375 +16228,6 @@
   ],
   "fresh": [
    {
-    "key": "claude debussy::beethoven 11 bagatelles op 119 no 2 in c major andante con moto",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act ii no 13d dance of the swans dance of the little swans",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act iii no 19e pas de six variation iv",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::mendelssohn songs without words book vi op 67 no 2 allegro leggiero mwv u145",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::schubert variation on a waltz by diabelli d 718",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 1 doctor gradus ad parnassum",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 2 jimbo s lullaby",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 i pastorale",
-    "score": 3.606157496202967,
-    "confidence": 0.795,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-23); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 14,
-      "weight": 1.0,
-      "contrib": 0.213
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 ii interlude",
-    "score": 3.606157496202967,
-    "confidence": 0.795,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-23); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 14,
-      "weight": 1.0,
-      "contrib": 0.213
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
     "key": "3force::status quo",
     "score": 3.475564337528722,
     "confidence": 0.789,
@@ -27301,375 +26932,6 @@
   ],
   "fresh": [
    {
-    "key": "claude debussy::beethoven 11 bagatelles op 119 no 2 in c major andante con moto",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act ii no 13d dance of the swans dance of the little swans",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act iii no 19e pas de six variation iv",
-    "score": 3.710632023142363,
-    "confidence": 0.799,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-31); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 6,
-      "weight": 1.0,
-      "contrib": 0.32
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::mendelssohn songs without words book vi op 67 no 2 allegro leggiero mwv u145",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::schubert variation on a waltz by diabelli d 718",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 1 doctor gradus ad parnassum",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 2 jimbo s lullaby",
-    "score": 3.6975727072749387,
-    "confidence": 0.798,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-30); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 7,
-      "weight": 1.0,
-      "contrib": 0.307
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 i pastorale",
-    "score": 3.606157496202967,
-    "confidence": 0.795,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-23); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 14,
-      "weight": 1.0,
-      "contrib": 0.213
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 ii interlude",
-    "score": 3.606157496202967,
-    "confidence": 0.795,
-    "why": "similar to liked artist(s): Claude Debussy; top factors: freshness, deezer_fresh, artist_overlap, source_agreement; supported by deezer_fresh; fresh release (2026-10-23); gamble",
-    "why_parts": [
-     {
-      "feature": "freshness",
-      "value": 1.0,
-      "weight": 0.573,
-      "contrib": 1.073
-     },
-     {
-      "feature": "deezer_fresh",
-      "value": 1.0,
-      "weight": 0.542,
-      "contrib": 1.042
-     },
-     {
-      "feature": "artist_overlap",
-      "value": 0.8,
-      "weight": 0.579,
-      "contrib": 0.863
-     },
-     {
-      "feature": "source_agreement",
-      "value": 3,
-      "weight": 1.0,
-      "contrib": 0.5
-     },
-     {
-      "feature": "freshness_age",
-      "value": 14,
-      "weight": 1.0,
-      "contrib": 0.213
-     }
-    ],
-    "lane": "fresh",
-    "tags": [],
-    "cluster": "other"
-   },
-   {
     "key": "3force::status quo",
     "score": 3.475564337528722,
     "confidence": 0.789,
@@ -28145,9 +27407,9 @@
   {
    "scope": "cluster:other",
    "feature": "artist_overlap",
-   "alpha": 2.5473607438076598,
-   "beta": 2.5572686055582836,
-   "weight": 0.058848116519645485
+   "alpha": 2.554382657093125,
+   "beta": 2.0633352819681243,
+   "weight": 0.10439072292585486
   },
   {
    "scope": "cluster:other",
@@ -28159,16 +27421,16 @@
   {
    "scope": "cluster:other",
    "feature": "deezer_fresh",
-   "alpha": 1.717648725,
-   "beta": 1.9201437249999995,
-   "weight": 0.013420138696266883
+   "alpha": 1.721255,
+   "beta": 1.4222549999999996,
+   "weight": 0.04302773522019313
   },
   {
    "scope": "cluster:other",
    "feature": "freshness",
-   "alpha": 2.2382824749999997,
-   "beta": 2.643272475,
-   "weight": 0.024689697599790582
+   "alpha": 2.2445049999999998,
+   "beta": 1.6465049999999999,
+   "weight": 0.070826704667203
   },
   {
    "scope": "cluster:other",
@@ -28439,9 +27701,9 @@
   {
    "scope": "global",
    "feature": "artist_overlap",
-   "alpha": 4.128045123034785,
-   "beta": 4.077183070585299,
-   "weight": 0.06727223224635127
+   "alpha": 4.141267692748528,
+   "beta": 3.5920018485781897,
+   "weight": 0.11515675635562403
   },
   {
    "scope": "global",
@@ -28453,16 +27715,16 @@
   {
    "scope": "global",
    "feature": "deezer_fresh",
-   "alpha": 2.5057086250000005,
-   "beta": 2.7082036250000003,
-   "weight": 0.008178373403265592
+   "alpha": 2.513275,
+   "beta": 2.214275,
+   "weight": 0.028328007375805146
   },
   {
    "scope": "global",
    "feature": "freshness",
-   "alpha": 3.0263423750000005,
-   "beta": 3.4313323749999998,
-   "weight": 0.0159059866787678
+   "alpha": 3.0365250000000006,
+   "beta": 2.438525,
+   "weight": 0.04960049138193834
   },
   {
    "scope": "global",
@@ -28488,9 +27750,9 @@
   {
    "scope": "lane:fresh",
    "feature": "artist_overlap",
-   "alpha": 2.0131711875000002,
-   "beta": 2.2156661875,
-   "weight": 0.010846608941993931
+   "alpha": 2.0182625,
+   "beta": 1.7192625,
+   "weight": 0.036017006847931
   },
   {
    "scope": "lane:fresh",
@@ -28502,16 +27764,16 @@
   {
    "scope": "lane:fresh",
    "feature": "deezer_fresh",
-   "alpha": 2.0131711875000002,
-   "beta": 2.2156661875,
-   "weight": 0.010846608941993931
+   "alpha": 2.0182625,
+   "beta": 1.7192625,
+   "weight": 0.036017006847931
   },
   {
    "scope": "lane:fresh",
    "feature": "freshness",
-   "alpha": 2.5338049375000002,
-   "beta": 2.9387949375,
-   "weight": 0.02051727660897443
+   "alpha": 2.5415125,
+   "beta": 1.9435125000000002,
+   "weight": 0.061026059889369405
   },
   {
    "scope": "lane:fresh",
@@ -28572,7 +27834,7 @@
  ],
  "weights_after_learning": {
   "deezer": 0.5374696025458423,
-  "deezer_fresh": 0.482803979739471,
+  "deezer_fresh": 0.5314740390351685,
   "deezer_chart": 0.5,
   "listenbrainz": 0.5282246457352436,
   "musicbrainz": 0.5,
@@ -28583,9 +27845,9 @@
   "bandcamp": 0.5,
   "soundcloud": 0.5,
   "watched_artist": 0.5,
-  "artist_overlap": 0.5240075517669238,
+  "artist_overlap": 0.5537701568112066,
   "tag_overlap": 0.5,
-  "freshness": 0.47245690834126863,
+  "freshness": 0.5544105117088547,
   "obscurity": 0.5,
   "adventurous": 0.5,
   "m_tempo_bpm": 0.5,
@@ -29510,3122 +28772,3334 @@
   "judged": 9,
   "family": {
    "tag": 0.0,
-   "artist": 0.2857142857142857,
-   "artist_disliked": -0.28125
+   "artist": 0.4444444444444444,
+   "artist_disliked": -0.4090909090909091
   },
   "ranked_proven": [
    {
     "key": "ok go::get over it",
-    "affinity": 0.5928571428571429,
-    "selection": 0.6489154036817577,
+    "affinity": 0.46642857142857147,
+    "selection": 0.5224868322531863,
     "seed": 1.0,
     "tags": 0.0,
-    "artist": 0.2857142857142857,
+    "artist": 0.4444444444444444,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::synth one",
-    "affinity": 0.5777777777777778,
-    "selection": 0.6360512277451464,
+    "affinity": 0.44528571428571434,
+    "selection": 0.503559164253083,
     "seed": 1.0,
-    "tags": 0.1111111111111111,
+    "tags": 0.20000000000000004,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "waterflame::electroman adventures",
-    "affinity": 0.5553571428571429,
-    "selection": 0.6134356264641515,
+    "affinity": 0.40142857142857147,
+    "selection": 0.4595070550355801,
     "seed": 1.0,
     "tags": 0.0,
-    "artist": 0.03571428571428571,
+    "artist": 0.05555555555555555,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "waterflame::glorious morning",
-    "affinity": 0.5553571428571429,
-    "selection": 0.6134356264641515,
+    "affinity": 0.40142857142857147,
+    "selection": 0.4595070550355801,
     "seed": 1.0,
     "tags": 0.0,
-    "artist": 0.03571428571428571,
+    "artist": 0.05555555555555555,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob hubbard::the chicken song",
-    "affinity": 0.55,
-    "selection": 0.6084375525224348,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505804096652919,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob hubbard::crazy comets main theme from crazy comets c64",
-    "affinity": 0.55,
-    "selection": 0.6084375525224348,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505804096652919,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::night shade",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::jiggy",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::funky sundays",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::downforce",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::overdrive",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::ball point",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::anthem",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::osmium",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "adhesive wombat::symphony of a forgotten sprite",
-    "affinity": 0.55,
-    "selection": 0.6084221227789605,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505649799218176,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::firelight",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::pathfinder",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::ember",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::cascade",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::restoration",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::overworld",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::compass",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::formed by glaciers",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::the cairn",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "kubbi::penguin zombie apocalypse",
-    "affinity": 0.55,
-    "selection": 0.6083789894677861,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4505218466106433,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::dance of the incognizant",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::crystal tokyo",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::tiny tunes",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::the sprites and you",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::det var han",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::follow me",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::audio avenue",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "fantomenk::jump up and bounce down",
-    "affinity": 0.55,
-    "selection": 0.6083667800442988,
+    "affinity": 0.3921428571428572,
+    "selection": 0.450509637187156,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::lfg theme from deadpool wolverine",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::night drive",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::gloria s theme",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::demain tout commence",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::walk in the trees",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::opening",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::adaline bowman",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "rob simonsen::duncan s theme",
-    "affinity": 0.55,
-    "selection": 0.6083571520452957,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45050000918815286,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "laura shigihara::loonboon",
-    "affinity": 0.55,
-    "selection": 0.6083481481097714,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45049100525262864,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "laura shigihara::brainiac maniac",
-    "affinity": 0.55,
-    "selection": 0.6083481481097714,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45049100525262864,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "laura shigihara::zombies on your lawn",
-    "affinity": 0.55,
-    "selection": 0.6083481481097714,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45049100525262864,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::stay crunchy",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::guitar sound",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::fifteen fifty",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::mindful",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::loui",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::inverted mean",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::wonder and flow",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "ronald jenkees::remix to a remix",
-    "affinity": 0.55,
-    "selection": 0.6082734499673687,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45041630711022584,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::knowledge",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::flow",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::sync",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::three",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::wagering lights",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::majesty",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::body drop",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "disasterpeace::jump error",
-    "affinity": 0.55,
-    "selection": 0.6082588472741444,
+    "affinity": 0.3921428571428572,
+    "selection": 0.45040170441700145,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "perturbator::raining steel",
-    "affinity": 0.55,
-    "selection": 0.6067491332509174,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4488919903937746,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "perturbator::the new black",
-    "affinity": 0.55,
-    "selection": 0.6067491332509174,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4488919903937746,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "perturbator::deviance feat arcade high",
-    "affinity": 0.55,
-    "selection": 0.6067491332509174,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4488919903937746,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "perturbator::sentient feat hayley stewart",
-    "affinity": 0.55,
-    "selection": 0.6067491332509174,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4488919903937746,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "toby fox::flower man",
-    "affinity": 0.55,
-    "selection": 0.6048872447867409,
+    "affinity": 0.3921428571428572,
+    "selection": 0.4470301019295981,
     "seed": 1.0,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "justin hurwitz::mia sebastians theme",
-    "affinity": 0.5078125,
-    "selection": 0.565560686930335,
-    "seed": 1.0,
-    "tags": 0.0,
-    "artist": -0.28125,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "justin hurwitz::epilogue",
-    "affinity": 0.5078125,
-    "selection": 0.565560686930335,
-    "seed": 1.0,
-    "tags": 0.0,
-    "artist": -0.28125,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "justin hurwitz::the landing",
-    "affinity": 0.5078125,
-    "selection": 0.565560686930335,
-    "seed": 1.0,
-    "tags": 0.0,
-    "artist": -0.28125,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "justin hurwitz::planetarium",
-    "affinity": 0.5078125,
-    "selection": 0.565560686930335,
-    "seed": 1.0,
-    "tags": 0.0,
-    "artist": -0.28125,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "dubmood::keygen 8",
-    "affinity": 0.41250000000000003,
-    "selection": 0.47083138772159455,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.4210635305787374,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "dubmood::we have accidentally borrowed your votedisk",
-    "affinity": 0.41250000000000003,
-    "selection": 0.47083138772159455,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.4210635305787374,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "dubmood::main theme richard theme main theme richard theme",
-    "affinity": 0.41250000000000003,
-    "selection": 0.47083138772159455,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.4210635305787374,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "dubmood::the scene is dead master boot record remix",
-    "affinity": 0.41250000000000003,
-    "selection": 0.47083138772159455,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.4210635305787374,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "joe hisaishi::opening song merry go round of life",
-    "affinity": 0.41250000000000003,
-    "selection": 0.46729682732060007,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.41752897017774293,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "joe hisaishi::sheeta s decision",
-    "affinity": 0.41250000000000003,
-    "selection": 0.46729682732060007,
-    "seed": 0.75,
+    "affinity": 0.3627321428571429,
+    "selection": 0.41752897017774293,
+    "seed": 0.9249999999999999,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Strong match"
+   },
+   {
+    "key": "justin hurwitz::mia sebastians theme",
+    "affinity": 0.3237662337662338,
+    "selection": 0.38151442069656877,
+    "seed": 1.0,
+    "tags": 0.0,
+    "artist": -0.4090909090909091,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Strong match"
+   },
+   {
+    "key": "justin hurwitz::epilogue",
+    "affinity": 0.3237662337662338,
+    "selection": 0.38151442069656877,
+    "seed": 1.0,
+    "tags": 0.0,
+    "artist": -0.4090909090909091,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Strong match"
+   },
+   {
+    "key": "justin hurwitz::the landing",
+    "affinity": 0.3237662337662338,
+    "selection": 0.38151442069656877,
+    "seed": 1.0,
+    "tags": 0.0,
+    "artist": -0.4090909090909091,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Strong match"
+   },
+   {
+    "key": "justin hurwitz::planetarium",
+    "affinity": 0.3237662337662338,
+    "selection": 0.38151442069656877,
+    "seed": 1.0,
+    "tags": 0.0,
+    "artist": -0.4090909090909091,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "deep east music::house arrest",
-    "affinity": 0.3944444444444445,
-    "selection": 0.4528734948314857,
+    "affinity": 0.3145714285714286,
+    "selection": 0.3730004789584698,
     "seed": 0.6666666666666666,
-    "tags": 0.1111111111111111,
+    "tags": 0.20000000000000004,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "jay eskar::sins",
-    "affinity": 0.385,
-    "selection": 0.44344578180214683,
-    "seed": 0.7,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::fortune fields",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::luna ascension ex",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::howl of the forest",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::fun factory",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::main menu",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::fight and flight",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::beach bazaar",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::fight the current flashy mix",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "flashygoodness::oceanic breeze",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251057130420448,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::nite nite",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::cage of almeria",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::dysthymia",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::cheshire s dance",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::satellite feat tohoku kiritan",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::fermented dream",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::star prism",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::rainy waltz",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::leviathan",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "a hisa::leave it alone",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42510497970100386,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::laputa castle in the sky suite",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::my neighbour totoro suite",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::death note suite",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::tsubasa chronicles suite",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::the great legend laputa the castle in the sky",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "eminence symphony orchestra::secret garden howl s moving castle",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4251012856898884,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "deep east music::better than you",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4250957170537079,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "deep east music::baby grand sunshine",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4250957170537079,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "deep east music::open your heart",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4250957170537079,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "deep east music::a world beyond a girl",
-    "affinity": 0.3666666666666667,
-    "selection": 0.4250957170537079,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::ghost house",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::in the tiger s den",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::merp merp",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::grand finale",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::adventures of kiki the witch",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::marbl",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::ng",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "schtiffles::236",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42509441309841356,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::plastic and flashing lights",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::overhead",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::nothing stops detroit",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::teragraph",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::mouth money",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::jellyfish",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::wire flashing lights",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "professor kliq::starthropod",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42503714516693436,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::home",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::la mer des possibilites",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::eyes throat genitals",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::playtime is over",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::the stuff",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::montrose",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::no tomorrow",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::light again feat electric youth",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::singularity incarnate",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "le matos::end of summer",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42495400749484036,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::time paradox feat satellite young",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::sniper rouge feat emi",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::remember when",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::hurricane",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::terminal velocity",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::breeze",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::bayshore connect",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::after hours run",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::outpost alpha",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "mitch murder::principles of motion",
-    "affinity": 0.3666666666666667,
-    "selection": 0.424814863712724,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "the highwaymen::cotton fields",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42461171454953883,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "the highwaymen::red is the rose",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42461171454953883,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "the highwaymen::a place in the choir",
-    "affinity": 0.3666666666666667,
-    "selection": 0.42461171454953883,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::miracle",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::city cook",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::plume",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::black betty",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::dragons",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "caravan palace::jolie coquine",
-    "affinity": 0.3666666666666667,
-    "selection": 0.41651616008789366,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "linkin park::faint",
-    "affinity": 0.3666666666666667,
-    "selection": 0.404924850191113,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "linkin park::somewhere i belong",
-    "affinity": 0.3666666666666667,
-    "selection": 0.404924850191113,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "linkin park::one step closer",
-    "affinity": 0.3666666666666667,
-    "selection": 0.404924850191113,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Strong match"
-   },
-   {
-    "key": "linkin park::bleed it out",
-    "affinity": 0.3666666666666667,
-    "selection": 0.404924850191113,
-    "seed": 0.6666666666666666,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "daigoro789::passacaille in barcelona from yuri on ice",
-    "affinity": 0.3055555555555556,
-    "selection": 0.36899680070883706,
-    "seed": 0.5555555555555556,
+    "affinity": 0.3093571428571429,
+    "selection": 0.3727983880104244,
+    "seed": 0.7888888888888889,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "daigoro789::daguerreo the hermit s library piano collections version from final fantasy ix for piano solo",
-    "affinity": 0.3055555555555556,
-    "selection": 0.36899680070883706,
-    "seed": 0.5555555555555556,
+    "affinity": 0.3093571428571429,
+    "selection": 0.3727983880104244,
+    "seed": 0.7888888888888889,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "daigoro789::200 am",
-    "affinity": 0.3055555555555556,
-    "selection": 0.36899680070883706,
-    "seed": 0.5555555555555556,
+    "affinity": 0.3093571428571429,
+    "selection": 0.3727983880104244,
+    "seed": 0.7888888888888889,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
     "key": "daigoro789::korok forest from zelda breath of the wild for flute piano duet",
-    "affinity": 0.3055555555555556,
-    "selection": 0.36899680070883706,
-    "seed": 0.5555555555555556,
+    "affinity": 0.3093571428571429,
+    "selection": 0.3727983880104244,
+    "seed": 0.7888888888888889,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Strong match"
    },
    {
-    "key": "weird al yankovic::eat it",
-    "affinity": 0.24444444444444446,
-    "selection": 0.301136588872032,
-    "seed": 0.4444444444444444,
+    "key": "autodidactic studios::driftspin",
+    "affinity": 0.3124515306122449,
+    "selection": 0.37053001421925347,
+    "seed": 0.6749999999999999,
     "tags": 0.0,
-    "artist": 0.0,
+    "artist": 0.2857142857142857,
     "label": 0.0,
-    "label_text": "Good match"
+    "collab": 0.0,
+    "label_text": "Strong match"
    },
    {
-    "key": "the beatles::norwegian wood this bird has flown remastered 2009",
-    "affinity": 0.2581632653061225,
-    "selection": 0.30001163164914546,
-    "seed": 0.46938775510204084,
+    "key": "jay eskar::sins",
+    "affinity": 0.2826254826254827,
+    "selection": 0.3410712644276296,
+    "seed": 0.7207207207207208,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "satoshi takebe::summer of farewells from up on poppy hill vocals by aoi teshima",
-    "affinity": 0.21111111111111114,
-    "selection": 0.27461580131973085,
-    "seed": 0.3333333333333333,
-    "tags": 0.1111111111111111,
+    "affinity": 0.27535714285714286,
+    "selection": 0.33886183306576256,
+    "seed": 0.5666666666666667,
+    "tags": 0.20000000000000004,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "satoshi takebe::summer of farewells from up on poppy hill inst",
-    "affinity": 0.21111111111111114,
-    "selection": 0.27461580131973085,
-    "seed": 0.3333333333333333,
-    "tags": 0.1111111111111111,
+    "affinity": 0.27535714285714286,
+    "selection": 0.33886183306576256,
+    "seed": 0.5666666666666667,
+    "tags": 0.20000000000000004,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::fortune fields",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::luna ascension ex",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::howl of the forest",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::fun factory",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::main menu",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::fight and flight",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::beach bazaar",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::fight the current flashy mix",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "flashygoodness::oceanic breeze",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31986761780394957,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::nite nite",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::cage of almeria",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::dysthymia",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::cheshire s dance",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::satellite feat tohoku kiritan",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::fermented dream",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::star prism",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::rainy waltz",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::leviathan",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "a hisa::leave it alone",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198668844629086,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::laputa castle in the sky suite",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::my neighbour totoro suite",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::death note suite",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::tsubasa chronicles suite",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::the great legend laputa the castle in the sky",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "eminence symphony orchestra::secret garden howl s moving castle",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198631904517932,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "deep east music::better than you",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31985762181561267,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "deep east music::baby grand sunshine",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31985762181561267,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "deep east music::open your heart",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31985762181561267,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "deep east music::a world beyond a girl",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31985762181561267,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::ghost house",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::in the tiger s den",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::merp merp",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::grand finale",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::adventures of kiki the witch",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::marbl",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::ng",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "schtiffles::236",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3198563178603183,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::plastic and flashing lights",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::overhead",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::nothing stops detroit",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::teragraph",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::mouth money",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::jellyfish",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::wire flashing lights",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "professor kliq::starthropod",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197990499288391,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::home",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::la mer des possibilites",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::eyes throat genitals",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::playtime is over",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::the stuff",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::montrose",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::no tomorrow",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::light again feat electric youth",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::singularity incarnate",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "le matos::end of summer",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3197159122567451,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::time paradox feat satellite young",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::sniper rouge feat emi",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::remember when",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::hurricane",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::terminal velocity",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::breeze",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::bayshore connect",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::after hours run",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::outpost alpha",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "mitch murder::principles of motion",
+    "affinity": 0.26142857142857145,
+    "selection": 0.31957676847462874,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "the highwaymen::cotton fields",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3193736193114436,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "the highwaymen::red is the rose",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3193736193114436,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "the highwaymen::a place in the choir",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3193736193114436,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "the beatles::norwegian wood this bird has flown remastered 2009",
+    "affinity": 0.2749507389162562,
+    "selection": 0.3167991052592792,
+    "seed": 0.7011494252873564,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::astral observatory",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::great bay coast",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::clock tower",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::deku palace",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::clock town day 1",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::majora mask incarnation wrath final battle",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::milk bar",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "daniel welch::clock town day 2",
-    "affinity": 0.20625000000000002,
-    "selection": 0.269669551764188,
-    "seed": 0.375,
+    "affinity": 0.24999107142857144,
+    "selection": 0.3134106231927594,
+    "seed": 0.6375,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::miracle",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::city cook",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::plume",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::black betty",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::dragons",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "caravan palace::jolie coquine",
+    "affinity": 0.26142857142857145,
+    "selection": 0.3112780648497984,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "linkin park::faint",
+    "affinity": 0.26142857142857145,
+    "selection": 0.2996867549530178,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "linkin park::somewhere i belong",
+    "affinity": 0.26142857142857145,
+    "selection": 0.2996867549530178,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "linkin park::one step closer",
+    "affinity": 0.26142857142857145,
+    "selection": 0.2996867549530178,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "linkin park::bleed it out",
+    "affinity": 0.26142857142857145,
+    "selection": 0.2996867549530178,
+    "seed": 0.6666666666666666,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "kaythepianist::innocent",
-    "affinity": 0.18333333333333335,
-    "selection": 0.2468550524309782,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28573600481193057,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "kaythepianist::howl s moving castle theme",
-    "affinity": 0.18333333333333335,
-    "selection": 0.2468550524309782,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28573600481193057,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "satoshi takebe::reminiscence",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24683802354195306,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857189759229054,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "satoshi takebe::the latin quarter",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24683802354195306,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857189759229054,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "streaming music studios::always with me from spirited away piano version",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682783278647097,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857087851674234,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "streaming music studios::chihiro s waltz from spirited away piano version",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682783278647097,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857087851674234,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "streaming music studios::the name of life from spirited away piano version",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682783278647097,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857087851674234,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "streaming music studios::5am from animal crossing new horizons piano version",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682783278647097,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857087851674234,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "yuji nomi::starry night sky",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682431227768875,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857052646586411,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "yuji nomi::waltz katzen blut",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682431227768875,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857052646586411,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "yuji nomi::engelszimmer",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682431227768875,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857052646586411,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "yuji nomi::take me home country roads theme song",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24682431227768875,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2857052646586411,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "grissini project::lilium from elfen lied",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24674203465688985,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2856229870378422,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "grissini project::davy jones s theme from pirates of the caribbean",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24674203465688985,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2856229870378422,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "grissini project::vogel im käfig from attack on titan original motion picture soundtrack",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24674203465688985,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2856229870378422,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "l orchestra cinematique::this is halloween from the nightmare before christmas",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646361105798667,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28534456343893905,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "l orchestra cinematique::twisted nerve from kill bill vol 1",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646361105798667,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28534456343893905,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "l orchestra cinematique::remains of the day from corpse bride",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646361105798667,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28534456343893905,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "l orchestra cinematique::cry little sister from the lost boys",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646361105798667,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28534456343893905,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "anime kei::howls moving castle theme originally from howl s moving castle instrumental",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646326374122982,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2853442161221822,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "anime kei::davy jones pirates of the caribbean dead man s chest",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646326374122982,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2853442161221822,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "anime kei::legend of ashitaka theme originally from princess mononoke instrumental",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646326374122982,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2853442161221822,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "anime kei::castle in the sky theme originally from castle in the sky instrumental",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24646326374122982,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.2853442161221822,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "edgar moon::abandoned castle",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24175485839640543,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.28063581077735783,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::dark darker yet darker undertronic remix",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::pandemic",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::simply silphy",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::ghost",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::i m blue feat sans papyrus cider chronos zephyr undertronic remix",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::wolf of night",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::field of hopes and dreams",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::defiance",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::down under",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "sharax::megalovania",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24156345463720832,
-    "seed": 0.3333333333333333,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "dance with the dead::i want blood",
-    "affinity": 0.18333333333333335,
-    "selection": 0.24060118235094236,
-    "seed": 0.3333333333333333,
+    "affinity": 0.22221428571428573,
+    "selection": 0.27948213473189476,
+    "seed": 0.5666666666666667,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "led zeppelin::immigrant song remaster",
-    "affinity": 0.20625000000000002,
-    "selection": 0.23137641600873193,
-    "seed": 0.375,
+    "affinity": 0.20868421052631578,
+    "selection": 0.2338106265350477,
+    "seed": 0.5321637426900584,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "led zeppelin::black dog remaster",
-    "affinity": 0.20625000000000002,
-    "selection": 0.23137641600873193,
-    "seed": 0.375,
+    "affinity": 0.20868421052631578,
+    "selection": 0.2338106265350477,
+    "seed": 0.5321637426900584,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "led zeppelin::kashmir remaster",
-    "affinity": 0.20625000000000002,
-    "selection": 0.23137641600873193,
-    "seed": 0.375,
+    "affinity": 0.20868421052631578,
+    "selection": 0.2338106265350477,
+    "seed": 0.5321637426900584,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "resoforce::one thousand shards battle 3",
-    "affinity": 0.165,
-    "selection": 0.22343904637537815,
-    "seed": 0.3,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Good match"
-   },
-   {
-    "key": "autodidactic studios::driftspin",
-    "affinity": 0.1625,
-    "selection": 0.2205784836070086,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.16666666666666666,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Good match"
    },
    {
     "key": "shinji miyazaki::a day in the a",
-    "affinity": 0.1375,
-    "selection": 0.19594711249683683,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22510782678255115,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shinji miyazaki::light colored",
-    "affinity": 0.1375,
-    "selection": 0.19594711249683683,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22510782678255115,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shinji miyazaki::river",
-    "affinity": 0.1375,
-    "selection": 0.19594711249683683,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22510782678255115,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "studio eim::rabbits dream",
-    "affinity": 0.1375,
-    "selection": 0.19594637926079445,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22510709354650874,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "michiru yamane::requiem",
-    "affinity": 0.1375,
-    "selection": 0.1959215250630721,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250822393487864,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "isidor::fahrenheit the crazy",
-    "affinity": 0.1375,
-    "selection": 0.19591399873442122,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22507471302013551,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "isidor::power fighter 3000",
-    "affinity": 0.1375,
-    "selection": 0.19591399873442122,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22507471302013551,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "zircon::colossus",
-    "affinity": 0.1375,
-    "selection": 0.19590921614081014,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22506993042652446,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "zircon::neurobazaar",
-    "affinity": 0.1375,
-    "selection": 0.19590921614081014,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22506993042652446,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "zircon::million years",
-    "affinity": 0.1375,
-    "selection": 0.19590921614081014,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22506993042652446,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "zircon::baroque virus",
-    "affinity": 0.1375,
-    "selection": 0.19590921614081014,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22506993042652446,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "big giant circles::the echo",
-    "affinity": 0.1375,
-    "selection": 0.19590883568981243,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22506954997552675,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "sabrepulse::termination shock",
-    "affinity": 0.1375,
-    "selection": 0.1958855689531053,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250462832388196,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "sabrepulse::flux",
-    "affinity": 0.1375,
-    "selection": 0.1958855689531053,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250462832388196,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "sabrepulse::twin chevron action flash remix",
-    "affinity": 0.1375,
-    "selection": 0.1958855689531053,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250462832388196,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "sabrepulse::banish",
-    "affinity": 0.1375,
-    "selection": 0.1958855689531053,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250462832388196,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "nightstop::streetwalker",
-    "affinity": 0.1375,
-    "selection": 0.19587594415714937,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250366584428637,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "nightstop::drive by stalking",
-    "affinity": 0.1375,
-    "selection": 0.19587594415714937,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250366584428637,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "nightstop::neoromancer",
-    "affinity": 0.1375,
-    "selection": 0.19587594415714937,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250366584428637,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "mychael danna::a story of boy meets girl",
-    "affinity": 0.1375,
-    "selection": 0.1958571520452957,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22501786633101,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "idles::flushing queens",
-    "affinity": 0.1375,
-    "selection": 0.1958571520452957,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22501786633101,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "canon pachelbel::schumann album for the young opus 68 knecht reprecht",
-    "affinity": 0.1375,
-    "selection": 0.19584357758758691,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2250042918733012,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shirobon::undertale spider dance shirobon remix",
-    "affinity": 0.1375,
-    "selection": 0.1958433871411422,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22500410142685648,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shirobon::regain control",
-    "affinity": 0.1375,
-    "selection": 0.1958433871411422,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22500410142685648,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shirobon::mind pulse",
-    "affinity": 0.1375,
-    "selection": 0.1958433871411422,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22500410142685648,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "shirobon::play with fire",
-    "affinity": 0.1375,
-    "selection": 0.1958433871411422,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22500410142685648,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "pachelbel s canon in d major::largo maestoso piano and violin",
-    "affinity": 0.1375,
-    "selection": 0.19578725912718647,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22494797341290074,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "mike forst::plenitudes disasterpeace hypnagogic rework",
-    "affinity": 0.1375,
-    "selection": 0.19575884727414428,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2249195615598586,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "datassette::syncglitch",
-    "affinity": 0.1375,
-    "selection": 0.19575884727414428,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2249195615598586,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "magic sword::in the face of evil",
-    "affinity": 0.1375,
-    "selection": 0.19570678096828514,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2248674952539994,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "magic sword::the curse the toxic avenger remix",
-    "affinity": 0.1375,
-    "selection": 0.19570678096828514,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2248674952539994,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "magic sword::the way home",
-    "affinity": 0.1375,
-    "selection": 0.19570678096828514,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2248674952539994,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "magic sword::sword of truth",
-    "affinity": 0.1375,
-    "selection": 0.19570678096828514,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2248674952539994,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "waveshaper::a picture in motion",
-    "affinity": 0.1375,
-    "selection": 0.195701844458067,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22486255874378125,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "waveshaper::wisdom of rage",
-    "affinity": 0.1375,
-    "selection": 0.195701844458067,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22486255874378125,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "waveshaper::1982 space program",
-    "affinity": 0.1375,
-    "selection": 0.195701844458067,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22486255874378125,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "waveshaper::perspective",
-    "affinity": 0.1375,
-    "selection": 0.195701844458067,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22486255874378125,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "martin jacoby::la valse d amélie",
-    "affinity": 0.1375,
-    "selection": 0.19519601163375916,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22435672591947345,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "martin jacoby::kiss the rain",
-    "affinity": 0.1375,
-    "selection": 0.19519601163375916,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22435672591947345,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "martin jacoby::river flows in you",
-    "affinity": 0.1375,
-    "selection": 0.19519601163375916,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22435672591947345,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "martin jacoby::humility",
-    "affinity": 0.1375,
-    "selection": 0.19519601163375916,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22435672591947345,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "valentina lisitsa::glass glass the hours arr michael riesman morning passages",
-    "affinity": 0.1375,
-    "selection": 0.19480384568113362,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22396455996684794,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "valentina lisitsa::the seasons op 37a th 135 tchaikovsky the seasons op 37a th 135 3 march song of the lark",
-    "affinity": 0.1375,
-    "selection": 0.19480384568113362,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22396455996684794,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "daniel hope::aphex twin avril 14th",
-    "affinity": 0.1375,
-    "selection": 0.19439333435087722,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2235540486365915,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "daniel hope::west side story suite bernstein west side story suite ii maria version for solo violin and string orchestra",
-    "affinity": 0.1375,
-    "selection": 0.19439333435087722,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2235540486365915,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "health::bodyprison",
-    "affinity": 0.1375,
-    "selection": 0.1942491332509174,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22340984753663168,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "erik satie::gnossienne no1",
-    "affinity": 0.1375,
-    "selection": 0.19218659590267073,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.22134731018838502,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "paul simon::you can call me al",
-    "affinity": 0.1375,
-    "selection": 0.1888425549829168,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.21800326926863112,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "paul simon::50 ways to leave your lover",
-    "affinity": 0.1375,
-    "selection": 0.1888425549829168,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.21800326926863112,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "paul simon::graceland",
-    "affinity": 0.1375,
-    "selection": 0.1888425549829168,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.21800326926863112,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "paul simon::kodachrome",
-    "affinity": 0.1375,
-    "selection": 0.1888425549829168,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.21800326926863112,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::bright lights bonus",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::technology feat theon cross ben lamar gay",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::black lion",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::autumn in new york",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::butterscotch",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::holy lands",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::gnu blue feat theon cross ben lamar gay",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::mantra",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "makaya mccraven::young genius",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "gil scott heron::where did the night go",
-    "affinity": 0.12222222222222223,
-    "selection": 0.18050585915387796,
-    "seed": 0.2222222222222222,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "lang lang::richter the departure",
-    "affinity": 0.1375,
-    "selection": 0.1749025680836613,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2040632823693756,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "lang lang::the well tempered clavier i prelude fugue no 1 in c major bwv 846 js bach the well tempered clavier i prelude fugue no 1 in c major bwv 846 i prelude",
-    "affinity": 0.1375,
-    "selection": 0.1749025680836613,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2040632823693756,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "lang lang::orchestral suite no 3 in d major bwv 1068 ii air on a g string arr for piano",
-    "affinity": 0.1375,
-    "selection": 0.1749025680836613,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2040632823693756,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "lang lang::children s album for piano book i khachaturian children s album for piano book i i andantino ivan sings",
-    "affinity": 0.1375,
-    "selection": 0.1749025680836613,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.2040632823693756,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "resoforce::one thousand shards battle 3",
+    "affinity": 0.14131274131274135,
+    "selection": 0.1997517876881195,
+    "seed": 0.3603603603603604,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
-    "key": "jack wall::adrenaline",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16840883568981246,
-    "seed": 0.2,
+    "key": "weird al yankovic::eat it",
+    "affinity": 0.14131274131274135,
+    "selection": 0.1980048857403289,
+    "seed": 0.3603603603603604,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "jack wall::embrace the madness",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16840883568981246,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "jack wall::raining the fire",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16840883568981246,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "tea party ideas::liszt love dreams b ckground music",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16834357758758695,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "benedict vale::pachelbel s canon",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16828725912718648,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "benedict vale::mozart sonata in a",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16828725912718648,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "calm music for studying::canon in d",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16828725912718648,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "music lab collective::pachelbel canon in d major p37",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16730384568113366,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "music lab collective::tiersen comptine dun autre été laprès midi",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16730384568113366,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "ludovico einaudi::petricor",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16689333435087722,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "max richter::richter spring 3 2012",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16689333435087722,
-    "seed": 0.2,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "creedence clearwater revival::have you ever seen the rain",
-    "affinity": 0.1375,
-    "selection": 0.16539237566296025,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.19455308994867454,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "creedence clearwater revival::fortunate son",
-    "affinity": 0.1375,
-    "selection": 0.16539237566296025,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.19455308994867454,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
+    "collab": 0.0,
+    "label_text": "Good match"
    },
    {
     "key": "creedence clearwater revival::proud mary",
-    "affinity": 0.1375,
-    "selection": 0.16539237566296025,
-    "seed": 0.25,
+    "affinity": 0.1666607142857143,
+    "selection": 0.19455308994867454,
+    "seed": 0.425,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "bob dylan::knockin on heaven s door",
+    "affinity": 0.1666607142857143,
+    "selection": 0.19178713029444622,
+    "seed": 0.425,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "bob dylan::like a rolling stone",
+    "affinity": 0.1666607142857143,
+    "selection": 0.19178713029444622,
+    "seed": 0.425,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "bob dylan::the times they are a changin",
+    "affinity": 0.1666607142857143,
+    "selection": 0.19178713029444622,
+    "seed": 0.425,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "bob dylan::hurricane",
+    "affinity": 0.1666607142857143,
+    "selection": 0.19178713029444622,
+    "seed": 0.425,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "elvis presley::santa bring my baby back to me",
+    "affinity": 0.1666607142857143,
+    "selection": 0.19178713029444622,
+    "seed": 0.425,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Good match"
+   },
+   {
+    "key": "sharax::dark darker yet darker undertronic remix",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::pandemic",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::simply silphy",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::ghost",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::i m blue feat sans papyrus cider chronos zephyr undertronic remix",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::wolf of night",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::field of hopes and dreams",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::defiance",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::down under",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "sharax::megalovania",
+    "affinity": 0.13071428571428573,
+    "selection": 0.1889444070181607,
+    "seed": 0.3333333333333333,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "jack wall::adrenaline",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1753637229078575,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "jack wall::embrace the madness",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1753637229078575,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "jack wall::raining the fire",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1753637229078575,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "tea party ideas::liszt love dreams b ckground music",
+    "affinity": 0.11695488721804509,
+    "selection": 0.175298464805632,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "benedict vale::pachelbel s canon",
+    "affinity": 0.11695488721804509,
+    "selection": 0.17524214634523153,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "benedict vale::mozart sonata in a",
+    "affinity": 0.11695488721804509,
+    "selection": 0.17524214634523153,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "calm music for studying::canon in d",
+    "affinity": 0.11695488721804509,
+    "selection": 0.17524214634523153,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "music lab collective::pachelbel canon in d major p37",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1742587328991787,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "music lab collective::tiersen comptine dun autre été laprès midi",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1742587328991787,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "ludovico einaudi::petricor",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1738482215689223,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "max richter::richter spring 3 2012",
+    "affinity": 0.11695488721804509,
+    "selection": 0.1738482215689223,
+    "seed": 0.29824561403508765,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "philippe entremont::gymnopédie no 1",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16468659590267073,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.1716414831207158,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "classical music 50 of the best::ave maria",
-    "affinity": 0.11000000000000001,
-    "selection": 0.16468659590267073,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.1716414831207158,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "bob dylan::knockin on heaven s door",
-    "affinity": 0.1375,
-    "selection": 0.16262641600873193,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "bob dylan::like a rolling stone",
-    "affinity": 0.1375,
-    "selection": 0.16262641600873193,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "bob dylan::the times they are a changin",
-    "affinity": 0.1375,
-    "selection": 0.16262641600873193,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "bob dylan::hurricane",
-    "affinity": 0.1375,
-    "selection": 0.16262641600873193,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Possible match"
-   },
-   {
-    "key": "elvis presley::santa bring my baby back to me",
-    "affinity": 0.1375,
-    "selection": 0.16262641600873193,
-    "seed": 0.25,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "camille thomas::piano sonata no 2 in b flat minor op 35 chopin piano sonata no 2 in b flat minor op 35 iii marche funèbre arr franchomme for 4 cellos",
-    "affinity": 0.11000000000000001,
-    "selection": 0.14265027175009898,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.14960515896814405,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "rafał blechacz::chopin nocturne no 20 in c sharp minor op posth arr for violin and piano by milstein",
-    "affinity": 0.11000000000000001,
-    "selection": 0.14265027175009898,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.14960515896814405,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "jan lisiecki::nocturnes op 9 chopin nocturnes op 9 no 2 in e flat major andante",
-    "affinity": 0.11000000000000001,
-    "selection": 0.14265027175009898,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.14960515896814405,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    },
    {
     "key": "benjamin grosvenor::chopin berceuse in d flat major op 57",
-    "affinity": 0.11000000000000001,
-    "selection": 0.14265027175009898,
-    "seed": 0.2,
+    "affinity": 0.11695488721804509,
+    "selection": 0.14960515896814405,
+    "seed": 0.29824561403508765,
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::bright lights bonus",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::technology feat theon cross ben lamar gay",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::black lion",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::autumn in new york",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::butterscotch",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::holy lands",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::gnu blue feat theon cross ben lamar gay",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::mantra",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "makaya mccraven::young genius",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
+    "label_text": "Possible match"
+   },
+   {
+    "key": "gil scott heron::where did the night go",
+    "affinity": 0.07065637065637068,
+    "selection": 0.1289400075880264,
+    "seed": 0.1801801801801802,
+    "tags": 0.0,
+    "artist": 0.0,
+    "label": 0.0,
+    "collab": 0.0,
     "label_text": "Possible match"
    }
   ],
   "ranked_fresh": [
-   {
-    "key": "claude debussy::beethoven 11 bagatelles op 119 no 2 in c major andante con moto",
-    "affinity": 0.0,
-    "selection": 0.072950011262543,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act ii no 13d dance of the swans dance of the little swans",
-    "affinity": 0.0,
-    "selection": 0.072950011262543,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::tchaikovsky swan lake op 20 act iii no 19e pas de six variation iv",
-    "affinity": 0.0,
-    "selection": 0.072950011262543,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::mendelssohn songs without words book vi op 67 no 2 allegro leggiero mwv u145",
-    "affinity": 0.0,
-    "selection": 0.07279690880516711,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::schubert variation on a waltz by diabelli d 718",
-    "affinity": 0.0,
-    "selection": 0.07279690880516711,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 1 doctor gradus ad parnassum",
-    "affinity": 0.0,
-    "selection": 0.07279690880516711,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::debussy children s corner cd 119 l 113 no 2 jimbo s lullaby",
-    "affinity": 0.0,
-    "selection": 0.07279690880516711,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 i pastorale",
-    "affinity": 0.0,
-    "selection": 0.07170465919798867,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
-   {
-    "key": "claude debussy::debussy sonata for flute viola and harp cd 145 l 137 ii interlude",
-    "affinity": 0.0,
-    "selection": 0.07170465919798867,
-    "seed": 0.0,
-    "tags": 0.0,
-    "artist": 0.0,
-    "label": 0.0,
-    "label_text": "Stretch"
-   },
    {
     "key": "3force::status quo",
     "affinity": 0.0,
@@ -32634,6 +32108,7 @@
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Stretch"
    },
    {
@@ -32644,6 +32119,7 @@
     "tags": 0.0,
     "artist": 0.0,
     "label": 0.0,
+    "collab": 0.0,
     "label_text": "Stretch"
    }
   ],
@@ -32705,16 +32181,30 @@
     "relaxed": false
    },
    {
-    "key": "waterflame::glorious morning",
+    "key": "laura shigihara::loonboon",
     "lane": "proven",
     "slot": "mmr",
-    "mmr_penalty": 0.1,
+    "mmr_penalty": 0.0,
     "relaxed": false
    },
    {
     "key": "rob hubbard::crazy comets main theme from crazy comets c64",
     "lane": "proven",
     "slot": "exploration",
+    "mmr_penalty": 0.1,
+    "relaxed": false
+   },
+   {
+    "key": "ronald jenkees::stay crunchy",
+    "lane": "proven",
+    "slot": "mmr",
+    "mmr_penalty": 0.06666666666666667,
+    "relaxed": false
+   },
+   {
+    "key": "waterflame::glorious morning",
+    "lane": "proven",
+    "slot": "mmr",
     "mmr_penalty": 0.1,
     "relaxed": false
    },
@@ -32726,24 +32216,10 @@
     "relaxed": false
    },
    {
-    "key": "kubbi::pathfinder",
-    "lane": "proven",
-    "slot": "mmr",
-    "mmr_penalty": 0.1,
-    "relaxed": false
-   },
-   {
-    "key": "laura shigihara::loonboon",
+    "key": "disasterpeace::knowledge",
     "lane": "proven",
     "slot": "mmr",
     "mmr_penalty": 0.0,
-    "relaxed": false
-   },
-   {
-    "key": "fantomenk::crystal tokyo",
-    "lane": "proven",
-    "slot": "mmr",
-    "mmr_penalty": 0.1,
     "relaxed": false
    }
   ],

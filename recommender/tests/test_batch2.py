@@ -48,8 +48,8 @@ def test_affinity_units():
         aff.Judgment("c", "not_now", ["artist:x"]),              # not a judgment
     ]))
     assert st.n == {"artist:x": 1.0, "tag:pop": 1.0} and st.s["artist:x"] == -1.0
-    assert st.family("artist", ["artist:x"]) == pytest.approx(-1 / 6)
-    assert st.family("tag", ["tag:pop"]) == pytest.approx(-1 / 9)
+    assert st.family("artist", ["artist:x"]) == pytest.approx(-1 / (1.0 + aff.KAPPA["artist"]))
+    assert st.family("tag", ["tag:pop"]) == pytest.approx(-1 / (1.0 + aff.KAPPA["tag"]))
     assert aff.match_label(0.4, 10, 0.9, False) == "Strong match"
     assert aff.match_label(0.4, 50, 0.9, False) == "p(like) 90%"
     assert aff.match_label(0.4, 10, 0.9, True) == "Exploration pick"

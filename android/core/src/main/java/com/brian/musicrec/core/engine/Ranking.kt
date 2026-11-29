@@ -22,13 +22,37 @@ object Reissues {
             ")",
     )
 
+    private val CLASSICAL_COMPOSERS = setOf(
+        "claude debussy", "debussy", "frederic chopin", "frédéric chopin", "chopin",
+        "johann sebastian bach", "j.s. bach", "bach", "wolfgang amadeus mozart", "mozart",
+        "ludwig van beethoven", "beethoven", "antonio vivaldi", "vivaldi",
+        "pyotr ilyich tchaikovsky", "tchaikovsky", "johannes brahms", "brahms",
+        "franz schubert", "schubert", "franz liszt", "liszt", "sergei rachmaninoff",
+        "rachmaninoff", "erik satie", "satie", "maurice ravel", "ravel",
+        "george frideric handel", "handel", "joseph haydn", "haydn",
+        "felix mendelssohn", "mendelssohn", "robert schumann", "schumann",
+        "antonin dvorak", "antonín dvořák", "dvorak", "gustav mahler", "mahler",
+        "johann strauss", "richard strauss", "giuseppe verdi", "verdi",
+        "giacomo puccini", "puccini", "richard wagner", "wagner",
+        "edvard grieg", "grieg", "sergei prokofiev", "prokofiev",
+        "dmitri shostakovich", "shostakovich", "igor stravinsky", "stravinsky",
+        "jean sibelius", "sibelius", "edward elgar", "elgar",
+        "camille saint-saens", "camille saint-saëns", "gabriel faure", "gabriel fauré",
+        "niccolo paganini", "paganini", "gioachino rossini", "rossini",
+    )
+
+    fun isClassicalComposer(artist: String): Boolean =
+        Py.collapseWs(Py.casefold(artist).trim()) in CLASSICAL_COMPOSERS
+
     fun titleLooksLikeReissue(title: String, album: String = ""): Boolean =
         Py.search(REISSUE_TITLE_RE, "$title $album")
 
     fun isReissueOrOld(
         title: String, album: String = "", releaseDate: String = "",
         originalDate: String? = null, freshDays: Int = 30, today: LocalDate,
+        artist: String = "",
     ): Boolean {
+        if (artist.isNotEmpty() && isClassicalComposer(artist)) return true
         if (titleLooksLikeReissue(title, album)) return true
         val orig = if (!originalDate.isNullOrEmpty()) parseDate(originalDate) else null
         val rel = if (releaseDate.isNotEmpty()) parseDate(releaseDate) else null
@@ -97,10 +121,50 @@ object Originality {
     }
 }
 
-/** Port of `engine/session.py`: per-process suppress after meh/skip. */
+/** Port of `engine/session.py`: per-process suppress after meh/skip + short-term session vibe momentum. */
 class SessionMemory {
+    data class VibeEvent(val features: Map<String, Double>, val delta: Double)
+
     val blockedKeys = HashSet<String>()
     val blockedPatterns = HashMap<String, MutableSet<String>>()
+    val vibeEvents = ArrayList<VibeEvent>()
+
+    companion object {
+        const val MAX_VIBE_EVENTS = 8
+        const val VIBE_DECAY = 0.78
+        val VIBE_DELTA = mapOf(
+            "love" to 1.0,
+            "like" to 0.5,
+            "meh" to -0.35,
+            "dislike" to -0.8,
+            "skip" to -0.15,
+        )
+
+        fun vibeFeatures(
+            artist: String,
+            tags: List<String>,
+            cluster: String,
+            relatedArtists: List<String> = emptyList(),
+        ): Map<String, Double> {
+            val out = LinkedHashMap<String, Double>()
+            val a = Affinity.artistKey(artist)
+            if (a.isNotEmpty()) out["artist:$a"] = 0.6
+            for (r in relatedArtists) {
+                if (!Sanitize.isPlausibleArtist(r)) continue
+                val rk = Affinity.artistKey(r)
+                if (rk.isNotEmpty()) out["artist:$rk"] = maxOf(out["artist:$rk"] ?: 0.0, 0.4)
+            }
+            for (t in tags) {
+                val tk = Py.collapseWs(Py.casefold(t).trim())
+                if (tk.isNotEmpty()) out["tag:$tk"] = 1.0
+            }
+            if (cluster.isNotEmpty() && cluster != "other") {
+                val ck = Py.collapseWs(Py.casefold(cluster).trim())
+                if (ck.isNotEmpty()) out["tag:$ck"] = maxOf(out["tag:$ck"] ?: 0.0, 0.8)
+            }
+            return out
+        }
+    }
 
     fun recordServed(artist: String, title: String) {
         blockedKeys += normalizeKey(artist, title)
@@ -114,6 +178,48 @@ class SessionMemory {
         val a = Py.casefold(artist).trim()
         if (a.isEmpty()) return
         blockedPatterns.getOrPut(a) { HashSet() }.addAll(reasons)
+    }
+
+    fun recordVibe(
+        artist: String,
+        tags: List<String>,
+        cluster: String,
+        rating: String,
+        relatedArtists: List<String> = emptyList(),
+    ) {
+        val delta = VIBE_DELTA[rating] ?: return
+        val feats = vibeFeatures(artist, tags, cluster, relatedArtists)
+        if (feats.isEmpty()) return
+        vibeEvents += VibeEvent(feats, delta)
+        while (vibeEvents.size > MAX_VIBE_EVENTS) vibeEvents.removeAt(0)
+    }
+
+    fun snapshotVibe(): List<VibeEvent> = vibeEvents.toList()
+
+    fun restoreVibe(snap: List<VibeEvent>) {
+        vibeEvents.clear()
+        vibeEvents.addAll(snap)
+    }
+
+    /** Short-term session momentum in [-0.20, +0.25]: pulls next cards toward recent likes & away from skips/dislikes. */
+    fun vibeScore(c: Candidate): Double {
+        if (vibeEvents.isEmpty()) return 0.0
+        val cv = vibeFeatures(c.artist, c.tags, c.cluster, c.relatedToArtists)
+        if (cv.isEmpty()) return 0.0
+        var num = 0.0
+        var den = 0.0
+        var decay = 1.0
+        for (i in vibeEvents.indices.reversed()) {
+            val ev = vibeEvents[i]
+            val sim = Diversity.similarity(cv, ev.features)
+            if (sim > 0.0) {
+                num += decay * ev.delta * sim
+                den += decay
+            }
+            decay *= VIBE_DECAY
+        }
+        if (den <= 0.0) return 0.0
+        return (0.25 * (num / den)).coerceIn(-0.20, 0.25)
     }
 
     fun isSuppressed(c: Candidate): Boolean {
@@ -143,11 +249,10 @@ object CandidateQuality {
         return s
     }
 
-    /** OR-include: true when any tag/cluster equals an enabled genre (casefold, exact). */
+    /** OR-include: true when any tag/cluster matches an enabled genre (exact, alias, or subgenre of enabled parent). */
     fun matchesEnabledGenres(c: Candidate, enabled: Collection<String>?): Boolean {
-        val cf = enabled.orEmpty().filter { it.trim().isNotEmpty() }.map { Py.casefold(it).trim() }.toSet()
-        if (cf.isEmpty()) return false
-        return tagSet(c).any { it in cf }
+        if (enabled.isNullOrEmpty()) return false
+        return GenreTaxonomy.matchesTagSet(tagSet(c), enabled)
     }
 
     data class Result(val kept: List<Candidate>, val stats: LinkedHashMap<String, Int>)
@@ -205,7 +310,7 @@ object Calibration {
         return maxOf(0.05, minOf(0.95, base))
     }
 
-    private val RATING_POS = mapOf("love" to 1.0, "like" to 1.0, "meh" to 0.0, "skip" to 0.0, "dislike" to 0.0)
+    private val RATING_POS = mapOf("love" to 1.0, "like" to 1.0, "meh" to 0.0, "dislike" to 0.0)
 
     /** `fit_calibration`: Platt scaling once ≥20 rated predictions exist, else the spread prior. */
     fun fit(pairs: List<Pair<Double, String>>): Calib {

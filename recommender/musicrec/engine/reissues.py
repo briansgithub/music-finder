@@ -25,6 +25,31 @@ def title_looks_like_reissue(title: str, album: str = "") -> bool:
     return bool(REISSUE_TITLE_RE.search(blob))
 
 
+CLASSICAL_COMPOSERS = frozenset({
+    "claude debussy", "debussy", "frederic chopin", "frédéric chopin", "chopin",
+    "johann sebastian bach", "j.s. bach", "bach", "wolfgang amadeus mozart", "mozart",
+    "ludwig van beethoven", "beethoven", "antonio vivaldi", "vivaldi",
+    "pyotr ilyich tchaikovsky", "tchaikovsky", "johannes brahms", "brahms",
+    "franz schubert", "schubert", "franz liszt", "liszt", "sergei rachmaninoff",
+    "rachmaninoff", "erik satie", "satie", "maurice ravel", "ravel",
+    "george frideric handel", "handel", "joseph haydn", "haydn",
+    "felix mendelssohn", "mendelssohn", "robert schumann", "schumann",
+    "antonin dvorak", "antonín dvořák", "dvorak", "gustav mahler", "mahler",
+    "johann strauss", "richard strauss", "giuseppe verdi", "verdi",
+    "giacomo puccini", "puccini", "richard wagner", "wagner",
+    "edvard grieg", "grieg", "sergei prokofiev", "prokofiev",
+    "dmitri shostakovich", "shostakovich", "igor stravinsky", "stravinsky",
+    "jean sibelius", "sibelius", "edward elgar", "elgar",
+    "camille saint-saens", "camille saint-saëns", "gabriel faure", "gabriel fauré",
+    "niccolo paganini", "paganini", "gioachino rossini", "rossini",
+})
+
+
+def is_classical_composer(artist: str) -> bool:
+    a = " ".join((artist or "").casefold().split())
+    return a in CLASSICAL_COMPOSERS
+
+
 def is_reissue_or_old(
     *,
     title: str,
@@ -33,9 +58,12 @@ def is_reissue_or_old(
     original_date: str | None = None,
     fresh_days: int = 30,
     today: date | None = None,
+    artist: str = "",
 ) -> bool:
-    """Fresh lane gate: exclude remasters/reissues and tracks whose original date is old."""
+    """Fresh lane gate: exclude remasters/reissues, historical classical catalog recordings, and old tracks."""
     today = today or date.today()
+    if artist and is_classical_composer(artist):
+        return True
     if title_looks_like_reissue(title, album):
         return True
     orig = _parse_date(original_date) if original_date else None

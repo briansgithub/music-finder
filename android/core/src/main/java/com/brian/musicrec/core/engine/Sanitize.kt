@@ -8,15 +8,25 @@ object Sanitize {
         "va", "vevo", "video",
     )
     val MOOD_TAGS = setOf(
-        "aggressive", "calm", "chill", "dark", "energetic", "focus", "happy",
-        "melancholic", "party", "peaceful", "relaxing", "sad", "upbeat",
+        "aggressive", "calm", "chill", "dark", "dreamy", "energetic", "epic", "focus",
+        "happy", "melancholic", "party", "peaceful", "relaxing", "sad", "upbeat",
     )
     val KNOWN_GENRES = setOf(
-        "acoustic", "ambient", "baroque", "chiptune", "classical", "dance",
-        "edm", "electronic", "folk", "funk", "game", "hip hop", "house",
-        "indie", "instrumental", "jazz", "metal", "orchestra", "piano",
-        "pop", "prog", "punk", "ragtime", "rock", "romantic", "score",
-        "soundtrack", "soul", "synth", "trance", "vocal", "ost",
+        "acoustic", "afrobeat", "alternative", "ambient", "ambient techno", "anime",
+        "baroque", "bluegrass", "blues", "bossa nova", "breakbeat", "celtic folk",
+        "chamber pop", "chiptune", "city pop", "classic rock", "classical", "country",
+        "dance", "darkwave", "disco", "downtempo", "dream pop", "drum and bass", "dub",
+        "dubstep", "edm", "electro swing", "electronic", "flamenco", "folk", "funk",
+        "game", "glitch hop", "grunge", "gypsy jazz", "hard rock", "hip hop", "hip-hop",
+        "house", "idm", "indie", "indie folk", "indie pop", "indie rock", "instrumental",
+        "instrumental hip-hop", "j-pop", "jazz", "jazz fusion", "k-pop", "klezmer",
+        "krautrock", "lo-fi", "lo-fi jazz", "math rock", "melodic metal", "metal",
+        "minimalism", "neo-classical", "neo-soul", "nordic folk", "orchestra", "ost",
+        "piano", "pop", "post-punk", "post-rock", "prog", "progressive metal",
+        "progressive rock", "psychedelic rock", "punk", "r&b", "ragtime", "rap",
+        "reggae", "rock", "romantic", "samba", "score", "shoegaze", "ska", "soul",
+        "soul jazz", "soundtrack", "symphonic metal", "synth", "synthpop", "synthwave",
+        "tango", "techno", "trance", "trip-hop", "vaporwave", "vocal", "world fusion",
     )
 
     private val PLAYLIST_TAG_RE = Py.regex(

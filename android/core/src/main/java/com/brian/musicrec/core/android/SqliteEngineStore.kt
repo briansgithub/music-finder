@@ -5,8 +5,11 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.brian.musicrec.core.engine.BucketEntryRow
+import com.brian.musicrec.core.engine.BucketRow
 import com.brian.musicrec.core.engine.Calibration
 import com.brian.musicrec.core.engine.Candidate
+import com.brian.musicrec.core.engine.CorrectionRow
 import com.brian.musicrec.core.engine.EngineStore
 import com.brian.musicrec.core.engine.JsonCodec
 import com.brian.musicrec.core.engine.LogRow
@@ -14,6 +17,7 @@ import com.brian.musicrec.core.engine.MetricValue
 import com.brian.musicrec.core.engine.RatingRow
 import com.brian.musicrec.core.engine.ResolveRow
 import com.brian.musicrec.core.engine.SeedRow
+import com.brian.musicrec.core.engine.SocialPeerRow
 import com.brian.musicrec.core.engine.TagRow
 import com.brian.musicrec.core.engine.WeightRow
 import com.brian.musicrec.core.engine.FeedbackRow
@@ -24,10 +28,10 @@ import kotlinx.serialization.json.JsonObject
 /**
  * Android SQLite store with the same tables as the PC engine's recommender.db
  * (ratings incl. predicted_confidence, recommendations_log, model_weights, …)
- * plus `candidates` (the shipped/imported pool) and `meta`.
+ * plus `candidates` (the shipped/imported pool), `meta`, and v2 Taste Buckets / Social Peers.
  */
 class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db") :
-    SQLiteOpenHelper(context, name, null, 1), EngineStore {
+    SQLiteOpenHelper(context, name, null, 2), EngineStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         listOf(
@@ -60,9 +64,34 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
             "CREATE TABLE cache (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL, created_at REAL NOT NULL, ttl_seconds INTEGER NOT NULL)",
             "CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)",
         ).forEach { db.execSQL(it) }
+        createV2Tables(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    private fun createV2Tables(db: SQLiteDatabase) {
+        listOf(
+            """CREATE TABLE IF NOT EXISTS buckets (
+               id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'playlist',
+               owner_id TEXT NOT NULL DEFAULT 'self', owner_name TEXT NOT NULL DEFAULT '',
+               emoji TEXT NOT NULL DEFAULT '', yt_playlist_id TEXT NOT NULL DEFAULT '',
+               visibility TEXT NOT NULL DEFAULT 'private', created_at REAL NOT NULL,
+               updated_at REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0)""",
+            """CREATE TABLE IF NOT EXISTS bucket_entries (
+               id INTEGER PRIMARY KEY, bucket_id TEXT NOT NULL, key TEXT NOT NULL,
+               artist TEXT NOT NULL, title TEXT NOT NULL, rating TEXT NOT NULL,
+               tags_json TEXT NOT NULL DEFAULT '[]', video_id TEXT NOT NULL DEFAULT '',
+               artwork_url TEXT NOT NULL DEFAULT '', preview_url TEXT NOT NULL DEFAULT '',
+               album TEXT NOT NULL DEFAULT '', release_date TEXT NOT NULL DEFAULT '',
+               created_at REAL NOT NULL)""",
+            "CREATE INDEX IF NOT EXISTS idx_bucket_entries_bk ON bucket_entries(bucket_id, key)",
+            """CREATE TABLE IF NOT EXISTS social_peers (
+               peer_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, handle TEXT NOT NULL DEFAULT '',
+               source TEXT NOT NULL DEFAULT 'import', imported_at REAL NOT NULL, updated_at REAL NOT NULL)""",
+        ).forEach { db.execSQL(it) }
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createV2Tables(db)
+    }
 
     private val db: SQLiteDatabase get() = writableDatabase
     private val json = Json { ignoreUnknownKeys = true }
@@ -138,8 +167,24 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
             JsonCodec.candidate(json.parseToJsonElement(it.str(0)) as JsonObject)
         }
 
+    override fun candidateByKey(key: String): Candidate? =
+        query("SELECT payload FROM candidates WHERE key=? LIMIT 1", arrayOf(key)) {
+            JsonCodec.candidate(json.parseToJsonElement(it.str(0)) as JsonObject)
+        }.firstOrNull()
+
     override fun putCandidate(pool: String, c: Candidate) {
         val pos = query("SELECT COUNT(*) FROM candidates WHERE pool=?", arrayOf(pool)) { it.getInt(0) }.first()
+        db.insertWithOnConflict("candidates", null, ContentValues().apply {
+            put("pool", pool); put("key", c.key()); put("position", pos)
+            put("payload", JsonCodec.candidateJson(c).toString())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun updateCandidate(pool: String, c: Candidate) {
+        val existingPos = query("SELECT position FROM candidates WHERE pool=? AND key=? LIMIT 1", arrayOf(pool, c.key())) {
+            it.getInt(0)
+        }.firstOrNull()
+        val pos = existingPos ?: query("SELECT COUNT(*) FROM candidates WHERE pool=?", arrayOf(pool)) { it.getInt(0) }.first()
         db.insertWithOnConflict("candidates", null, ContentValues().apply {
             put("pool", pool); put("key", c.key()); put("position", pos)
             put("payload", JsonCodec.candidateJson(c).toString())
@@ -189,6 +234,11 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
             it.getString(0) to WeightRow(it.getDouble(1), it.getDouble(2), it.getDouble(3))
         }.toMap()
 
+    override fun allWeightRows(): Map<Pair<String, String>, WeightRow> =
+        query("SELECT scope, feature, alpha, beta, weight FROM model_weights ORDER BY scope, feature") {
+            (it.getString(0) to it.getString(1)) to WeightRow(it.getDouble(2), it.getDouble(3), it.getDouble(4))
+        }.toMap()
+
     override fun weightCount(): Int = query("SELECT COUNT(*) FROM model_weights") { it.getInt(0) }.first()
 
     override fun latestCalibration(): Calibration.Calib? =
@@ -235,6 +285,15 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
         arrayOf(event),
     ) { FeedbackRow(it.getLong(0), it.getString(1), event, it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getDouble(6)) }
 
+    override fun allFeedbackEvents(limit: Int): List<FeedbackRow> = query(
+        "SELECT id, key, event, IFNULL(artist,''), IFNULL(title,''), IFNULL(detail,''), IFNULL(lane,''), created_at FROM feedback_events ORDER BY id LIMIT $limit",
+    ) { FeedbackRow(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getString(6), it.getDouble(7)) }
+
+    override fun feedbackExists(key: String, event: String, createdAt: Double): Boolean = query(
+        "SELECT 1 FROM feedback_events WHERE key=? AND event=? AND abs(created_at - ?) < 1e-6 LIMIT 1",
+        arrayOf(key, event, createdAt.toString()),
+    ) { 1 }.isNotEmpty()
+
     override fun metaWithPrefix(prefix: String): Map<String, String> = query(
         "SELECT k, v FROM meta WHERE substr(k, 1, ?)=?", arrayOf(prefix.length.toString(), prefix),
     ) { it.getString(0) to it.getString(1) }.toMap()
@@ -247,6 +306,14 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
         "SELECT artist, title, key, source, IFNULL(video_id,''), holdout FROM seeds WHERE source IN (${LIKED_SEED_SOURCES.joinToString(",") { "'$it'" }}) " +
             "AND artist!='' AND artist!='Unknown' ORDER BY id LIMIT $limit",
     ) { SeedRow(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getInt(5) != 0) }
+
+    override fun allSeeds(limit: Int): List<SeedRow> = query(
+        "SELECT artist, title, key, IFNULL(source,''), IFNULL(video_id,''), holdout FROM seeds " +
+            "WHERE holdout=0 AND artist!='' AND artist!='Unknown' AND title!='' ORDER BY id LIMIT $limit",
+    ) { SeedRow(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4), it.getInt(5) != 0) }
+
+    override fun hasSeedKey(key: String): Boolean =
+        query("SELECT 1 FROM seeds WHERE key=? LIMIT 1", arrayOf(key)) { 1 }.isNotEmpty()
 
     override fun logRecommendation(row: LogRow): Long =
         db.insert("recommendations_log", null, ContentValues().apply {
@@ -300,6 +367,11 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
     ) { ResolveRow(it.str(0), it.str(1), it.str(2), it.str(3), it.dblOrNull(4), it.str(5), it.str(6), it.str(7), it.str(8), it.dblOrNull(9) ?: 0.0) }
         .firstOrNull()
 
+    override fun allResolves(limit: Int): List<ResolveRow> = query(
+        "SELECT key, artist, title, video_id, score, matched_name, status, source, raw_error, updated_at FROM yt_play_resolve " +
+            "WHERE status='ok' AND length(video_id)=11 ORDER BY updated_at DESC LIMIT $limit",
+    ) { ResolveRow(it.str(0), it.str(1), it.str(2), it.str(3), it.dblOrNull(4), it.str(5), it.str(6), it.str(7), it.str(8), it.dblOrNull(9) ?: 0.0) }
+
     override fun putResolve(row: ResolveRow) {
         db.insertWithOnConflict("yt_play_resolve", null, ContentValues().apply {
             put("key", row.key); put("artist", row.artist); put("title", row.title); put("video_id", row.videoId)
@@ -310,6 +382,10 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
 
     override fun correction(key: String): String? =
         query("SELECT video_id FROM yt_play_corrections WHERE key=?", arrayOf(key)) { it.str(0) }.firstOrNull()?.ifEmpty { null }
+
+    override fun allCorrections(): List<CorrectionRow> = query(
+        "SELECT key, IFNULL(artist,''), IFNULL(title,''), video_id, IFNULL(note,''), IFNULL(updated_at,0) FROM yt_play_corrections",
+    ) { CorrectionRow(it.str(0), it.str(1), it.str(2), it.str(3), it.str(4), it.dblOrNull(5) ?: 0.0) }
 
     override fun putCorrection(key: String, artist: String, title: String, videoId: String, note: String, updatedAt: Double) {
         db.insertWithOnConflict("yt_play_corrections", null, ContentValues().apply {
@@ -332,5 +408,101 @@ class SqliteEngineStore(context: Context, name: String = "musicfinder_engine.db"
 
     override fun setMeta(key: String, value: String) {
         db.insertWithOnConflict("meta", null, ContentValues().apply { put("k", key); put("v", value) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun buckets(includeArchived: Boolean): List<BucketRow> {
+        val where = if (includeArchived) "" else "WHERE archived=0"
+        return query(
+            "SELECT id, name, kind, owner_id, owner_name, emoji, yt_playlist_id, visibility, created_at, updated_at, archived " +
+                "FROM buckets $where ORDER BY created_at ASC",
+        ) {
+            BucketRow(
+                it.str(0), it.str(1), it.str(2), it.str(3), it.str(4), it.str(5),
+                it.str(6), it.str(7), it.getDouble(8), it.getDouble(9), it.getInt(10) != 0,
+            )
+        }
+    }
+
+    override fun getBucket(id: String): BucketRow? = query(
+        "SELECT id, name, kind, owner_id, owner_name, emoji, yt_playlist_id, visibility, created_at, updated_at, archived " +
+            "FROM buckets WHERE id=? LIMIT 1",
+        arrayOf(id),
+    ) {
+        BucketRow(
+            it.str(0), it.str(1), it.str(2), it.str(3), it.str(4), it.str(5),
+            it.str(6), it.str(7), it.getDouble(8), it.getDouble(9), it.getInt(10) != 0,
+        )
+    }.firstOrNull()
+
+    override fun putBucket(row: BucketRow) {
+        db.insertWithOnConflict("buckets", null, ContentValues().apply {
+            put("id", row.id); put("name", row.name); put("kind", row.kind)
+            put("owner_id", row.ownerId); put("owner_name", row.ownerName); put("emoji", row.emoji)
+            put("yt_playlist_id", row.ytPlaylistId); put("visibility", row.visibility)
+            put("created_at", row.createdAt); put("updated_at", row.updatedAt)
+            put("archived", if (row.archived) 1 else 0)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteBucket(id: String) {
+        tx {
+            db.delete("bucket_entries", "bucket_id=?", arrayOf(id))
+            db.delete("buckets", "id=?", arrayOf(id))
+        }
+    }
+
+    override fun addBucketEntry(row: BucketEntryRow): Long =
+        db.insert("bucket_entries", null, ContentValues().apply {
+            put("bucket_id", row.bucketId); put("key", row.key); put("artist", row.artist); put("title", row.title)
+            put("rating", row.rating); put("tags_json", row.tagsJson); put("video_id", row.videoId)
+            put("artwork_url", row.artworkUrl); put("preview_url", row.previewUrl)
+            put("album", row.album); put("release_date", row.releaseDate); put("created_at", row.createdAt)
+        })
+
+    override fun deleteBucketEntry(id: Long) {
+        db.delete("bucket_entries", "id=?", arrayOf(id.toString()))
+    }
+
+    override fun bucketEntries(bucketId: String): List<BucketEntryRow> = query(
+        "SELECT id, bucket_id, key, artist, title, rating, tags_json, video_id, artwork_url, preview_url, album, release_date, created_at " +
+            "FROM bucket_entries WHERE bucket_id=? ORDER BY id ASC",
+        arrayOf(bucketId),
+    ) {
+        BucketEntryRow(
+            it.getLong(0), it.str(1), it.str(2), it.str(3), it.str(4), it.str(5),
+            it.str(6), it.str(7), it.str(8), it.str(9), it.str(10), it.str(11), it.getDouble(12),
+        )
+    }
+
+    override fun allBucketEntries(limit: Int): List<BucketEntryRow> = query(
+        "SELECT id, bucket_id, key, artist, title, rating, tags_json, video_id, artwork_url, preview_url, album, release_date, created_at " +
+            "FROM bucket_entries ORDER BY id ASC LIMIT $limit",
+    ) {
+        BucketEntryRow(
+            it.getLong(0), it.str(1), it.str(2), it.str(3), it.str(4), it.str(5),
+            it.str(6), it.str(7), it.str(8), it.str(9), it.str(10), it.str(11), it.getDouble(12),
+        )
+    }
+
+    override fun bucketEntryExists(bucketId: String, key: String, createdAt: Double): Boolean = query(
+        "SELECT 1 FROM bucket_entries WHERE bucket_id=? AND key=? AND abs(created_at - ?) < 1e-6 LIMIT 1",
+        arrayOf(bucketId, key, createdAt.toString()),
+    ) { 1 }.isNotEmpty()
+
+    override fun socialPeers(): List<SocialPeerRow> = query(
+        "SELECT peer_id, display_name, handle, source, imported_at, updated_at FROM social_peers ORDER BY imported_at ASC",
+    ) {
+        SocialPeerRow(it.str(0), it.str(1), it.str(2), it.str(3), it.getDouble(4), it.getDouble(5))
+    }
+
+    override fun putSocialPeer(row: SocialPeerRow) {
+        db.insertWithOnConflict("social_peers", null, ContentValues().apply {
+            put("peer_id", row.peerId); put("display_name", row.displayName); put("handle", row.handle)
+            put("source", row.source); put("imported_at", row.importedAt); put("updated_at", row.updatedAt)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun deleteSocialPeer(peerId: String) {
+        db.delete("social_peers", "peer_id=?", arrayOf(peerId))
     }
 }

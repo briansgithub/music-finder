@@ -46,7 +46,7 @@ class Learning(private val store: EngineStore, private val clock: () -> Double =
     }
 
     fun updateFromRating(features: Map<String, Double>, rating: String, lane: String = "", cluster: String = "") {
-        if (rating == "not_now") return
+        if (rating == "not_now" || rating == "skip") return
         ensurePriors()
         val success = RATING_VALUE[rating] ?: return
         val mult = strengthFor(rating)
@@ -77,7 +77,7 @@ class Learning(private val store: EngineStore, private val clock: () -> Double =
 
     /** (scope, feature) rows [updateFromRating] would write — for exact undo snapshots. */
     fun affectedKeys(features: Map<String, Double>, rating: String, lane: String = "", cluster: String = ""): List<Pair<String, String>> {
-        if (rating == "not_now" || RATING_VALUE[rating] == null) return emptyList()
+        if (rating == "not_now" || rating == "skip" || RATING_VALUE[rating] == null) return emptyList()
         val scopes = buildList {
             add("global")
             if (lane.isNotEmpty()) add("lane:$lane")

@@ -1,3 +1,52 @@
+## 0.8.0 — 2026-11-27 (versionCode 8, engine 2.0.0, model affinity-2)
+### Added
+- **Unified Taste Buckets (Custom Vibe Playlists, Per-Playlist Algorithms & Friends):**
+  - Additive SQLite v2 schema (`buckets`, `bucket_entries`, `social_peers`) synced conflict-free via `SyncSnapshot` v2 across devices.
+  - Top Discover feed switcher lets you switch between **Global (All)**, **Friends**, any custom vibe playlist (e.g. *Late Night Drive*, *Workout*), or imported social friends & 50/50 **Blends**, each running its own dedicated `Affinity-2` algorithm and targeted background refill.
+  - 1-tap **Like+Fr** / **Love+Fr** pills and **+ Playlist** multi-select quick-bucket sheet directly below the 5-button Discover dock (preview audio keeps playing), with atomic single-tap Undo and asymmetric playlist rating (positive teaches playlist + Global; negative rejects only for that playlist's vibe).
+  - Explicit Friends Loves/Likes always surface at the top of Friends Mode regardless of algorithmic broad-appeal cutoff.
+- **Instant `Random` & `Radio` Preloading + Bluetooth `Next → Skip`:**
+  - Preloads 3 distinct unexplored Random wildcards and 2 Radio tracks for the currently displayed card (enriched metadata, artwork, video ID, and cached 30s audio in a 48-file LRU `PreviewCache`).
+  - Remapped Bluetooth AVRCP & notification-shade `Next` from `meh` to `skip`, and neutralized `skip` in legacy Beta source weights & Platt calibration (Kotlin + Python parity) so skipping stays taste-neutral while still hiding the track and nudging short-term session vibe (`-0.15`).
+- **68+ Categorized Genres & Moods in Feed Tuning:**
+  - Searchable 9-family genre taxonomy (`GenreTaxonomy`) with live local track counts, parent→subgenre & alias matching (`rock` → `post-rock`, `hip hop` ↔ `rap`), and automatic on-demand Deezer/iTunes refill when picking sparse niche genres.
+- **Future-Proof Social Circle:**
+  - Share/import privacy-safe `.mfprofile.json` bundles (only positive likes & playlists), listen to friends' likes, and launch **Friend's Taste** or **Blend: Me + Friend** feeds in Discover.
+- **Perpetual Posterity Exports & Official YouTube Data API v3 Sync:**
+  - Local Save (`CreateDocument`) & Share for RFC-4180 CSVs, M3U8 playlists, and complete dated **Posterity `.zip` archives** (CSVs, M3U8s, lossless sync JSON, learned Beta & Affinity weights, raw SQLite DB, README).
+  - Rolling monthly checkpoints in Google Drive `appDataFolder` plus optional visible `My Drive/Music Finder/` posterity backups (`drive.file`).
+  - Official **YouTube Data API v3** exporter (`videos.rate` for YouTube Music Liked Music + `playlists`/`playlistItems` sync for Loved, Liked, Friends, and custom playlists) with cross-device deduplication ledger, quota guard, optional auto-push on Love, and zero-OAuth temporary YouTube queue fallback.
+
+## 0.7.0 — 2026-11-26 (versionCode 7, engine 2.0.0, model affinity-2)
+### Added
+- **Scrubbable 30-second previews:** Interactive in-card `Slider` with `0:00 / 0:30` timestamps and `MediaSession.ACTION_SEEK_TO` support so the notification shade media player progress bar is also scrubbable.
+- **Zero-delay 2-track preview preloading & Bluetooth AVRCP controls:** Local LRU disk cache (`PreviewCache`) + standby pre-prepared `MediaPlayer` for the next 2 tracks, full `MediaSession` + `Notification.MediaStyle` player with album artwork (`Play/Pause`, `Next → Meh`, `Previous → Undo`).
+- **Redesigned Discover card ergonomics:** Prominent `54dp` filled primary Play/Pause preview button + compact secondary row featuring the real **YouTube Music app icon**, **Radio**, and **Random**.
+- **Random Seed / Wildcard musical-space explorer (`RandomExplorer`):** Samples from ~48 diverse genres weighted inversely by rated tags, fetches a unique track via Deezer/iTunes with artwork + tags + 30s preview + Odesli video ID (with offline distant-candidate fallback) to expand your taste graph into unexplored musical territory.
+- **Cross-device Google Profile Sync:** Full two-way `SyncSnapshot` merge engine (`ratings`, `feat:`/`sig:`, manual/shared seeds, Friends mode profiles, video fixes, resolved IDs, tags, calibration, dials, settings), **Google Drive `appDataFolder`** sync (`GoogleDriveSync`, `SyncWorker`), and Android Auto Backup rules (`backup_rules.xml`, `data_extraction_rules.xml`).
+
+## 0.6.0 — 2026-11-26 (versionCode 6, engine 2.0.0, model affinity-2)
+### Added
+- **Multi-source on-device collaborative discovery & metadata enrichment** (`Supply.kt`, `RefillWorker.kt`):
+  - Rotating seed + Love refill across **Deezer** (related artists, top tracks, album genres/labels/dates, recent releases for Fresh, artwork, legal 30s previews), **ListenBrainz Labs** (session-based collaborative similar artists), **MusicBrainz** (artist tags + 90-day first-release recordings), **Last.fm** (optional key: `track.getSimilar`, `artist.getTopTracks`, crowd tags, listeners), and **iTunes Search** (artwork, legal 30s preview, genre, release date backfill) — all behind one rate-limited `RequestQueue`.
+  - Automatic periodic background refill via WorkManager (`RefillWorker`) plus low-water background refill/enrichment.
+- **Affinity v2 & session steering** (`Affinity.kt` / `affinity.py`, `Diversity.kt` / `diversity.py`, `Ranking.kt`):
+  - Sanitized, rating-augmented `seedProfile` (drops junk seed anchors like `"V.A."` / `"Dog Music"` and folds `Love` / `Like` discoveries back into your anchor graph).
+  - Discovery-balanced `seedVector` (`RELATED_WEIGHT = 0.85`), dedicated collaborative track-similarity term (`collab`), faster adaptive shrinkage (`κ`: tag 4, artist 2.5, label 10), direct `Dislike` artist penalty, **Discovery ↔ Familiar** bias slider, and a 35% cap on already-known seed artists in `auto`.
+  - Short-term **session vibe momentum** (decaying 8-event window, exactly reversible under Undo) and Grooveshark-style **Seed Radio** mode (`startRadio` / `clearRadio` + targeted refill).
+- **Zero-friction auditioning & exact video-ID resolution**:
+  - **Odesli / Songlink** public metadata bridge (`VideoResolve.kt`) resolves Deezer/iTunes tracks directly to exact YouTube Music `watch?v=...` IDs with zero YouTube scraping.
+  - **Legal 30-second in-card preview player** (`PreviewPlayer.kt`) strictly restricted to official Deezer/iTunes previews (hard-blocks all YouTube/googlevideo URLs; toggleable in Settings).
+  - **Persistent YTM Quick-Rate Notification** (`HandoffNotifier.kt`, `QuickRateReceiver.kt`) with inline `Love / Like / Dislike / Skip → Next` controls.
+  - **Android Share-from-YouTube-Music ingest** (`ACTION_SEND`, `ShareParser.kt`) to add shared songs as seeds + start Seed Radio or apply as a video fix.
+- **Music-first modular Compose UI**:
+  - Bottom-nav app (`Discover`, `Daily` NetEase-style 25-track batch, `Library` rated history, `Friends`) with Coil album artwork, tactile 5-button rating dock, collapsible Filters & Tuning sheet, and Friends mode catalog fallback so it works out of the box without a Last.fm key.
+### Fixed
+- `LocalEngine.featuresFor()` now trains each track's actual `sourceSignals` instead of hardcoded Deezer/ListenBrainz defaults.
+- `LocalEngine.exportJson()` exports all ratings instead of silently truncating at 500.
+- Fresh lane rejects historical classical catalog recordings (e.g. Debussy) and low-overlap `deezer_chart` spam.
+- Python `lanes.select_fresh` now passes `today=date.today()` to `is_reissue_or_old` for exact date parity with Kotlin.
+
 ## 0.5.1
 
 - Build-time default Last.fm API key from ignored local secrets; Settings overrides remain supported. Shared secret is not packaged.

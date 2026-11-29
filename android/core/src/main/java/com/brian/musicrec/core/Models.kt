@@ -16,19 +16,27 @@ data class Recommendation(
     val tags: List<String> = emptyList(),
     val playback: String = "handoff_youtube_music",
     val cluster: String = "",
-    /** Where the video ID came from (seeds, cache, musicbrainz_url, user_correction…). */
+    /** Where the video ID came from (seeds, cache, odesli, musicbrainz_url, user_correction…). */
     val resolveSource: String = "",
-    /** Batch 2: personal affinity Z, ranking score, and p(like) (= confidence). */
+    /** Personal affinity Z, ranking score, and p(like) (= confidence). */
     val affinity: Double = 0.0,
     val selection: Double = 0.0,
     /** Shown instead of a % until ≥ 50 ratings ("Strong match", "Exploration pick", …). */
     val matchLabel: String = "",
-    /** "mmr" | "exploration" | "" */
+    /** "mmr" | "exploration" | "radio" | "" */
     val slot: String = "",
     /** e.g. "fresh (90-day)" when the expanded fresh window served this card. */
     val laneLabel: String = "",
     /** Friends mode: broad appeal B (0..1), or -1 when not computed. */
     val broadAppeal: Double = -1.0,
+    /** Display & legal 30s preview metadata (never YouTube audio). */
+    val album: String = "",
+    val releaseDate: String = "",
+    val artworkUrl: String = "",
+    val previewUrl: String = "",
+    val deezerTrackId: String = "",
+    val isKnownArtist: Boolean = false,
+    val relatedToArtists: List<String> = emptyList(),
 )
 
 data class DialState(
@@ -43,6 +51,10 @@ data class DialState(
      * Empty list = every chip off.
      */
     val enabledGenres: List<String>? = null,
+    /** 0.0 = familiar, 0.5 = balanced, 1.0 = deep discovery. */
+    val discoveryBias: Double = 0.5,
+    /** Non-empty when Seed Radio mode is active (e.g. "LukHash – The Kingdom"). */
+    val radioSeedLabel: String = "",
 ) {
     fun chipOn(genre: String): Boolean =
         enabledGenres == null || genre in enabledGenres

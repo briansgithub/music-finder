@@ -285,7 +285,8 @@ class ParityTest {
         near(fam["artist_disliked"]!!.d(), st.family("artist", rows[3].features), "family artist disliked")
 
         val all = store.candidates("proven") + store.candidates("fresh")
-        val model = Affinity.Model(st, Affinity.seedProfile(store.seedArtistCounts()), Affinity.idf(all), active.size)
+        val knownA = Affinity.knownArtistsFromSeeds(store.seedArtistCounts())
+        val model = Affinity.Model(st, Affinity.seedProfile(store.seedArtistCounts(), active), Affinity.idf(all), active.size, knownArtists = knownA)
         val qp = CandidateQuality.apply(store.candidates("proven"), null, null)
         val qf = CandidateQuality.apply(store.candidates("fresh"), null, null)
         val (sp, _) = Lanes.selectProven(store, qp.kept, weights("proven_other"), calib = null, today = today)
@@ -302,6 +303,7 @@ class ParityTest {
                 near(e["seed"]!!.d(), pt.seed, "$name[$i] seed")
                 near(e["tags"]!!.d(), pt.tags, "$name[$i] tags")
                 near(e["artist"]!!.d(), pt.artist, "$name[$i] artist")
+                near(e["collab"]!!.d(), pt.collab, "$name[$i] collab")
                 assertEquals("$name[$i] label", e["label_text"]!!.s(), Affinity.matchLabel(c.affinity, model.ratingsCount, c.confidence, false))
             }
         }
@@ -311,7 +313,7 @@ class ParityTest {
         for ((i, e) in b["picks"]!!.jsonArray.map { it.obj() }.withIndex()) {
             val lane = Diversity.chooseLane("auto", cp, cf, history)
             assertEquals("pick $i lane", e["lane"]!!.s(), lane)
-            val pk = Diversity.pick(if (lane == "fresh") cf else cp, history, st)!!
+            val pk = Diversity.pick(if (lane == "fresh") cf else cp, history, st, knownA)!!
             assertEquals("pick $i key", e["key"]!!.s(), pk.cand.key())
             assertEquals("pick $i slot", e["slot"]!!.s(), pk.slot)
             near(e["mmr_penalty"]!!.d(), pk.mmrPenalty, "pick $i mmr")
@@ -319,7 +321,7 @@ class ParityTest {
             val k = pk.cand.key()
             cp = cp.filter { it.key() != k }
             cf = cf.filter { it.key() != k }
-            history += Diversity.served(pk.cand)
+            history += Diversity.served(pk.cand, knownA)
         }
         assertNull(Diversity.chooseLane("fresh", rp, emptyList(), emptyList()))
         for (e in b["broad_appeal"]!!.jsonArray.map { it.obj() }) {

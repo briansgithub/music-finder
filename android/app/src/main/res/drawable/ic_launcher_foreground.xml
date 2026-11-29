@@ -1,1 +1,93 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#46DED0" android:pathData="M62,30 L62,66 C62,73 55,78 49,78 C42,78 38,74 38,69 C38,63 44,59 50,59 C52,59 54,60 56,61 L56,36 Z"/><path android:fillColor="#FFFFFF" android:pathData="M56,36 L72,31 L72,41 L56,46 Z"/><path android:fillColor="#FFD27A" android:pathData="M76,48 L79,55 L86,58 L79,61 L76,68 L73,61 L66,58 L73,55 Z"/><path android:fillColor="#46DED0" android:pathData="M31,36 L35,29 L39,36 L35,43 Z"/></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Open discovery-vinyl / compass ring (230 deg sweep, open toward upper-right waves) -->
+    <path
+        android:pathData="M 78.4,62.9 A 26,26 0 1,1 45.1,29.6"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="78"
+                android:endX="78"
+                android:endY="30">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="0.6" android:color="#FF6366F1" />
+                <item android:offset="1.0" android:color="#FFFF5A79" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner subtle compass tick marks (South & West) -->
+    <path
+        android:pathData="M 54,75.5 L 54,78.5 M 29.5,54 L 32.5,54"
+        android:strokeColor="#66E2E8F0"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+
+    <!-- Radiating radio / discovery waves in upper-right quadrant -->
+    <path
+        android:pathData="M 59.5,38.0 A 16.5,16.5 0 0,1 70.0,48.5"
+        android:strokeColor="#FF38BDF8"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M 60.5,30.2 A 24.5,24.5 0 0,1 77.8,47.5"
+        android:strokeColor="#CC67E8F9"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round" />
+
+    <!-- Hero music note stem + modern tapered flag -->
+    <path android:pathData="M 51.4,62.0 L 51.4,37.8 C 51.4,35.6 53.3,34.1 55.4,34.7 L 64.8,37.3 C 66.5,37.8 67.4,39.5 66.8,41.2 L 65.8,43.9 C 65.2,45.4 63.5,46.1 62.0,45.6 L 56.2,43.8 L 56.2,62.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46"
+                android:startY="68"
+                android:endX="66"
+                android:endY="35">
+                <item android:offset="0.0" android:color="#FFFF477E" />
+                <item android:offset="0.6" android:color="#FFFF5A79" />
+                <item android:offset="1.0" android:color="#FFFF8E53" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Smooth tilted elliptical notehead -->
+    <group
+        android:pivotX="47"
+        android:pivotY="63.5"
+        android:rotation="-18">
+        <path android:pathData="M 38.0,63.5 A 9.0,6.6 0 1,0 56.0,63.5 A 9.0,6.6 0 1,0 38.0,63.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="38"
+                    android:startY="69"
+                    android:endX="56"
+                    android:endY="57">
+                    <item android:offset="0.0" android:color="#FFFF3D71" />
+                    <item android:offset="1.0" android:color="#FFFF7A59" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Crisp specular crescent on notehead -->
+        <path
+            android:pathData="M 41.5,61.6 A 5.2,3.0 0 0,1 49.2,60.2"
+            android:strokeColor="#66FFFFFF"
+            android:strokeWidth="1.6"
+            android:strokeLineCap="round" />
+    </group>
+
+    <!-- 4-point discovery / wildcard spark -->
+    <path
+        android:fillColor="#FFFDE047"
+        android:pathData="M 75.5,27.5 Q 75.5,32.5 80.5,32.5 Q 75.5,32.5 75.5,37.5 Q 75.5,32.5 70.5,32.5 Q 75.5,32.5 75.5,27.5 Z" />
+</vector>

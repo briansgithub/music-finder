@@ -90,12 +90,14 @@ class BatchFeaturesTest {
         assertEquals(-EngineConfig.ARTIST_DISLIKE_STEP, store.getWeight("artist", ak)!!.weight, 1e-12)
         assertEquals(mapOf("artist:$ak" to -EngineConfig.ARTIST_DISLIKE_STEP), e.learning.artistWeights())
 
-        // stronger than skip on the shared features (DISLIKE_STRENGTH × the skip update)
-        val s1 = InMemoryEngineStore(); val s2 = InMemoryEngineStore()
-        val l1 = Learning(s1) { 1.0 }; val l2 = Learning(s2) { 1.0 }
+        // skip is neutral in Beta weights (v0.8.0); dislike is stronger negative than meh
+        val s1 = InMemoryEngineStore(); val s2 = InMemoryEngineStore(); val s3 = InMemoryEngineStore()
+        val l1 = Learning(s1) { 1.0 }; val l2 = Learning(s2) { 1.0 }; val l3 = Learning(s3) { 1.0 }
         l1.updateFromRating(mapOf("deezer" to 0.5), "skip", "proven", "pop")
         l2.updateFromRating(mapOf("deezer" to 0.5), "dislike", "proven", "pop")
-        assertTrue(s2.getWeight("global", "deezer")!!.beta > s1.getWeight("global", "deezer")!!.beta)
+        l3.updateFromRating(mapOf("deezer" to 0.5), "meh", "proven", "pop")
+        assertNull(s1.getWeight("global", "deezer"))
+        assertTrue(s2.getWeight("global", "deezer")!!.beta > s3.getWeight("global", "deezer")!!.beta)
 
         // floor, never a ban: score penalty only
         repeat(5) { e.learning.updateArtistAffinity(r.artist, "dislike") }

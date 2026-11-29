@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -79,11 +78,10 @@ data class ResolveResult(
 /**
  * Port of `playresolve/pipeline.resolve_play_video_id`, reliability first:
  *  1. official/cached IDs (candidate field, prior auto-resolve cache, seed video IDs)
- *  2. MusicBrainz recording URL relations — network, only when nothing local,
- *     only when allowed, rate-limited (≥1.05 s gap) with 60 s back-off on errors
- *     and a 7-day negative cache. NewPipe/YouTube search is not ported (no
- *     scraping on device): unresolved tracks hand off as a YTM search URL.
- *  3. Saved manual "wrong song" correction is applied LAST, as an override.
+ *  2. Odesli / Songlink public metadata bridge (Deezer track ID / iTunes URL → YTM video ID)
+ *     via the shared rate-limited queue — zero YouTube scraping.
+ *  3. MusicBrainz recording URL relations — rate-limited via shared queue.
+ *  4. Saved manual "wrong song" correction is applied LAST, as an override.
  */
 class VideoResolver(
     private val store: EngineStore,
@@ -98,14 +96,14 @@ class VideoResolver(
         /** Definitive "no video" results are not looked up again for this long. */
         const val NEGATIVE_TTL_SEC = 60L * 24 * 3600
         const val NEG_PREFIX = "neg:resolve:"
-        const val USER_AGENT = "MusicFinderAndroid/0.3 (personal on-device recommender)"
+        const val USER_AGENT = "MusicFinderAndroid/0.6.0 (personal on-device recommender)"
         @Volatile private var lastNetAt = 0.0
         @Volatile private var backoffUntil = 0.0
         private val lock = Any()
-        private val json = Json { ignoreUnknownKeys = true }
+        private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     }
 
-    /** Batch 2: when set, MusicBrainz goes through the one shared rate-limited queue. */
+    /** Shared rate-limited queue for Odesli + MusicBrainz lookups. */
     @Volatile var queue: RequestQueue? = null
 
     fun recordCorrection(artist: String, title: String, videoIdOrUrl: String, note: String = "wrong_song"): ResolveResult {
@@ -135,7 +133,14 @@ class VideoResolver(
         store.httpCacheSet(NEG_PREFIX + key, buildJsonObject { put("status", status) }.toString(), ttlSec, now)
     }
 
-    fun resolve(artist: String, title: String, candidateVideoId: String = "", allowNetworkLookup: Boolean = true): ResolveResult {
+    fun resolve(
+        artist: String,
+        title: String,
+        candidateVideoId: String = "",
+        allowNetworkLookup: Boolean = true,
+        deezerTrackId: String = "",
+        itunesUrl: String = "",
+    ): ResolveResult {
         val a = artist.trim()
         val t = title.trim()
         if (a.isEmpty() || t.isEmpty()) return ResolveResult(false, "", "missing_artist_title", "missing_artist_title")
@@ -147,12 +152,30 @@ class VideoResolver(
             if (allowNetworkLookup && net != null && allowNetwork() && isNegativeCached(key)) {
                 chain += "negative_cache"
             } else if (allowNetworkLookup && net != null && allowNetwork()) {
-                chain += "musicbrainz"
-                val hit = mbRecordingYoutube(a, t)
-                if (hit != null) {
-                    chain += hit.source
-                    store.putResolve(ResolveRow(key, a, t, hit.videoId, 0.95, t, "ok", hit.source, null, clock()))
-                    auto = hit
+                // Step 2: Odesli / Songlink bridge when we have a Deezer track ID or iTunes URL.
+                val sourceUrl = when {
+                    deezerTrackId.isNotEmpty() -> "https://www.deezer.com/track/$deezerTrackId"
+                    itunesUrl.isNotEmpty() -> itunesUrl
+                    else -> ""
+                }
+                if (sourceUrl.isNotEmpty()) {
+                    chain += "odesli"
+                    val hit = odesliYoutube(key, a, t, sourceUrl)
+                    if (hit != null) {
+                        chain += hit.source
+                        store.putResolve(ResolveRow(key, a, t, hit.videoId, 0.98, t, "ok", hit.source, null, clock()))
+                        auto = hit
+                    }
+                }
+                // Step 3: MusicBrainz recording URL relations.
+                if (auto == null) {
+                    chain += "musicbrainz"
+                    val hit = mbRecordingYoutube(a, t)
+                    if (hit != null) {
+                        chain += hit.source
+                        store.putResolve(ResolveRow(key, a, t, hit.videoId, 0.95, t, "ok", hit.source, null, clock()))
+                        auto = hit
+                    }
                 }
             } else {
                 chain += "offline_or_disabled"
@@ -178,6 +201,29 @@ class VideoResolver(
             val vid = YouTubeIds.extract(v) ?: v
             if (vid.length == 11) return ResolveResult(true, vid, "seeds_title", "ok")
         }
+        return null
+    }
+
+    private fun odesliYoutube(key: String, artist: String, title: String, sourceUrl: String): ResolveResult? {
+        val cacheKey = "odesli:$key"
+        store.httpCacheGet(cacheKey, clock())?.let { cached ->
+            val vid = runCatching { json.parseToJsonElement(cached).jsonObject["video_id"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            return if (!vid.isNullOrEmpty()) ResolveResult(true, vid, "odesli", "ok") else null
+        }
+        val url = "https://api.song.link/v1-alpha.1/links?url=${YouTubeIds.quotePlus(sourceUrl)}"
+        val body = queue?.get(url, null, 0) ?: runCatching {
+            net?.get(url, mapOf("User-Agent" to USER_AGENT, "Accept" to "application/json"))
+        }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val links = root["linksByPlatform"] as? JsonObject ?: return null
+        for (platform in listOf("youtubeMusic", "youtube")) {
+            val u = (links[platform] as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull ?: continue
+            val vid = YouTubeIds.extract(u) ?: continue
+            store.httpCacheSet(cacheKey, buildJsonObject { put("video_id", vid) }.toString(), 365L * 86400, clock())
+            log("resolve: odesli $artist – $title → $vid ($platform)")
+            return ResolveResult(true, vid, "odesli", "ok")
+        }
+        store.httpCacheSet(cacheKey, "{\"video_id\":\"\"}", 30L * 86400, clock())
         return null
     }
 

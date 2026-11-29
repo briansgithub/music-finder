@@ -89,9 +89,7 @@ object Lanes {
         var weak = 0
         val cutoff = today.minusDays(freshDays.toLong())
         for (c in cands) {
-            // (PC engine optionally enriches original dates from MusicBrainz here; offline we rely on titles/dates
-            // and the recording first-release-date stored by the on-device refill as original_date.)
-            if (Reissues.isReissueOrOld(c.title, c.album, c.releaseDate, c.externalIds["original_date"], freshDays, today)) {
+            if (Reissues.isReissueOrOld(c.title, c.album, c.releaseDate, c.externalIds["original_date"], freshDays, today, c.artist)) {
                 reissue++; continue
             }
             val rd = Reissues.parseYmd(c.releaseDate)
@@ -99,6 +97,11 @@ object Lanes {
             val metrics = mergedMetrics(store, c, today)
             if (dials != null && dials.filters.isNotEmpty() && !dials.passesFilters(metrics).first) { rejects++; continue }
             Scorer.score(c, weights, "fresh", obscurity, adventurous, genre, dials, calib, metrics, today)
+            val chartOnly = (c.sourceSignals["deezer_chart"] ?: 0.0) > 0.0 &&
+                (c.sourceSignals["deezer_fresh"] ?: 0.0) <= 0.0 &&
+                (c.sourceSignals["musicbrainz_fresh"] ?: 0.0) <= 0.0 &&
+                (c.sourceSignals["watched_artist"] ?: 0.0) <= 0.0
+            if (chartOnly && (c.sourceSignals["artist_overlap"] ?: 0.0) < 0.25) { weak++; continue }
             if ((c.sourceSignals["artist_overlap"] ?: 0.0) < 0.15 && (c.sourceSignals["freshness"] ?: 0.0) < 0.5) { weak++; continue }
             if (c.confidence < minConfidence) { lowConf++; continue }
             scored += c
@@ -112,10 +115,10 @@ object Lanes {
 }
 
 /**
- * The on-device engine: port of `engine/recommend.py::Recommender` plus the
- * FastAPI surface (`/next`, `/rate`, `/not_now`, `/dials`, `/export`,
- * `/correct_video`). Ranking is the same transparent scoring + Beta/Thompson
- * learning as the PC engine — no AI/LLM anywhere.
+ * The on-device engine: port of `engine/recommend.py::Recommender` plus
+ * affinity-2, session vibe momentum, Seed Radio, Daily Picks, Library history,
+ * multi-source refill, metadata enrichment, and Odesli + MusicBrainz video resolve.
+ * No AI/LLM anywhere; playback is always YouTube Music handoff (never YT streaming).
  */
 class LocalEngine(
     val store: EngineStore,
@@ -142,6 +145,74 @@ class LocalEngine(
             if (c != field) { field = c; builtFor = null; invalidatePrefetch("fresh min confidence") }
         }
 
+    /** Discovery balance: 0.0 = familiar, 0.5 = balanced, 1.0 = deep discovery. */
+    var discoveryBias: Double = 0.5
+        @Synchronized set(v) {
+            val c = v.coerceIn(0.0, 1.0)
+            if (c != field) { field = c; builtFor = null; invalidatePrefetch("discovery bias") }
+        }
+
+    /** Grooveshark-style Seed Radio anchor track. */
+    data class RadioSeed(
+        val artist: String,
+        val title: String,
+        val tags: List<String> = emptyList(),
+        val relatedArtists: List<String> = emptyList(),
+    ) {
+        val label: String get() = "$artist – $title"
+        val artistKey: String get() = Affinity.artistKey(artist)
+        val featureVec: Map<String, Double> get() = SessionMemory.vibeFeatures(artist, tags, "", relatedArtists)
+    }
+
+    @Volatile var radioSeed: RadioSeed? = null
+        private set
+
+    /** Active recommendation algorithm scope: Global, a specific Vibe Playlist / Friends bucket, or a Social Friend / Blend. */
+    sealed class FeedScope {
+        object Global : FeedScope()
+        data class Bucket(val bucketId: String) : FeedScope()
+        data class SocialFriend(val peerId: String, val blendWithSelf: Boolean = false) : FeedScope()
+
+        fun key(): String = when (this) {
+            is Global -> "global"
+            is Bucket -> "bucket:$bucketId"
+            is SocialFriend -> "social:$peerId:${if (blendWithSelf) "blend" else "pure"}"
+        }
+    }
+
+    private val vibeByScope = HashMap<String, List<SessionMemory.VibeEvent>>()
+
+    @Volatile var activeScope: FeedScope = FeedScope.Global
+        @Synchronized set(v) {
+            if (v != field) {
+                vibeByScope[field.key()] = session.snapshotVibe()
+                field = v
+                session.restoreVibe(vibeByScope[v.key()].orEmpty())
+                builtFor = null
+                invalidatePrefetch("feed scope → ${v.key()}")
+            }
+        }
+
+    data class BucketSummary(
+        val bucket: BucketRow,
+        val trackCount: Int,
+        val loveCount: Int,
+    )
+
+    data class BucketTrack(
+        val rating: String,
+        val createdAt: Double,
+        val rec: Recommendation,
+    )
+
+    data class PreparedWildcard(
+        val cand: Candidate,
+        val styleLabel: String,
+        val rec: Recommendation,
+    ) {
+        val key: String get() = cand.key()
+    }
+
     /** How long next() waits for an online video lookup before handing off as a YTM search. */
     var resolveWaitMs: Long = 800
 
@@ -153,28 +224,28 @@ class LocalEngine(
     var lastFilterStats: Map<String, Any> = emptyMap()
         private set
 
-    // ---- batch 2: affinity / diversity / supply / friends ----
-    /** Random per engine process; logged with every served card. */
+    // ---- affinity / diversity / supply / enrichment / friends ----
     val sessionId: String = java.util.UUID.randomUUID().toString()
     val modelVersion: String = "${EngineConfig.VERSION}/${Affinity.MODEL_VERSION}"
     private val history = ArrayList<Diversity.Served>()
     private var model: Affinity.Model? = null
-    /** Set when lane=fresh had nothing to offer (UI shows it; optional 90-day expansion). */
     var lastExhaustion: Map<String, Any>? = null
         private set
-    /** null = 30-day fresh window; 90 = labeled expansion (Settings / exhaustion prompt). */
     var freshExpandDays: Int? = null
         @Synchronized set(v) { if (v != field) { field = v; builtFor = null; invalidatePrefetch("fresh window") } }
-    /** Last.fm API key (Settings). Blank = Last.fm sources skipped. */
     @Volatile var lastfmApiKey: String = ""
     val queue = RequestQueue(store, net, clock, log)
     private val refiller = Refill(store, queue, clock, today, log)
+    val enricher = MetadataEnricher(store, queue, log)
 
-    init { resolver.queue = queue }
+    init {
+        resolver.queue = queue
+        ensureBuiltInBuckets()
+    }
     var lastSlot: String = ""
         private set
 
-    /** Everything needed to reverse one rating / not-now exactly. */
+    /** Everything needed to reverse one rating / not-now / bucket action exactly. */
     private data class UndoEntry(
         val kind: String,
         val rec: Recommendation,
@@ -184,34 +255,52 @@ class LocalEngine(
         val tags: List<Pair<Pair<String, String>, TagRow?>>,
         val artistCf: String,
         val sessionPatterns: Set<String>?,
+        val vibeSnapshot: List<SessionMemory.VibeEvent>,
+        val bucketEntryIds: List<Long> = emptyList(),
+        val secondaryFeedbackIds: List<Long> = emptyList(),
     )
 
     private val undoStack = ArrayDeque<UndoEntry>()
-    /** key -> recommendations_log id of its latest serve (to un-serve a displaced card on undo). */
     private val servedLogIds = HashMap<String, Long>()
 
     data class UndoResult(val rec: Recommendation, val remaining: Int)
 
     companion object {
         const val MAX_UNDO = 10
-        /** audience:group utilities: group reactions + nothing else. */
+        const val FRIENDS_BUCKET_ID = "friends"
         val AUDIENCE_UTILITY: Map<String, Double?> = BroadAppeal.REACTION_UTILITY.mapKeys { "group_${it.key}" }
     }
 
     @Synchronized
     fun hasSeed(): Boolean = store.meta("seed_version") != null
 
-    /** Raw `exported_at` of the last imported seed bundle (to detect a newer bundled seed). */
     @Synchronized
     fun seedExportedRaw(): String? = store.meta("seed_exported_raw")
 
     @Synchronized
     fun importText(text: String): SeedImporter.Summary {
         invalidatePrefetch("import")
+        if (SocialProfile.isSocialProfile(text)) {
+            val sp = importSocialProfile(text)
+            return SeedImporter.Summary(kind = "social", seeds = sp.tracksImported, candidates = sp.candidatesAdded)
+        }
+        if (SyncSnapshot.isSyncSnapshot(text)) {
+            val ms = mergeSyncSnapshot(text)
+            return SeedImporter.Summary(
+                kind = "sync",
+                seeds = ms.seedsAdded,
+                ratingsAdded = ms.ratingsAdded,
+                tags = ms.tagsMerged,
+                resolves = ms.resolvesAdded,
+                corrections = ms.correctionsAdded,
+                newRatings = ms.newRatings,
+                enabledGenres = ms.remoteEnabledGenres,
+                enabledGenresPresent = ms.remoteEnabledGenresPresent,
+            )
+        }
         val s = SeedImporter(store).importText(text, clock())
-        // Replay taste updates for ratings that came from the PC (default features; PC weights not in /export).
         for (r in s.newRatings) {
-            if (s.kind == "seed") continue // seed bundle already carries the PC's learned weights
+            if (s.kind == "seed") continue
             learning.updateFromRating(featuresFor(r.key, r.lane), r.rating, r.lane.ifEmpty { "proven" }, r.cluster)
             learning.updateArtistAffinity(r.artist, r.rating)
         }
@@ -222,20 +311,248 @@ class LocalEngine(
         return s
     }
 
+    /** Export complete cross-device profile snapshot (for Google Drive appDataFolder & full backup). */
+    @Synchronized
+    fun exportSyncSnapshot(
+        settings: Map<String, String> = emptyMap(),
+        settingsUpdatedAt: Double = 0.0,
+    ): String = SyncSnapshot.export(store, dials(), settings, settingsUpdatedAt, clock())
+
+    /** Merge a remote cross-device snapshot idempotently and replay newly imported ratings into weights. */
+    @Synchronized
+    fun mergeSyncSnapshot(jsonText: String): SyncSnapshot.MergeSummary {
+        invalidatePrefetch("sync merge")
+        val ms = SyncSnapshot.merge(store, jsonText, clock())
+        for (r in ms.newRatings) {
+            learning.updateFromRating(featuresFor(r.key, r.lane), r.rating, r.lane.ifEmpty { "proven" }, r.cluster)
+            learning.updateArtistAffinity(r.artist, r.rating)
+        }
+        if (ms.remoteEnabledGenresPresent || ms.remoteLane != null) {
+            sessionDials = sessionDials.copy(
+                lane = ms.remoteLane ?: sessionDials.lane,
+                enabledGenres = if (ms.remoteEnabledGenresPresent) ms.remoteEnabledGenres?.toSet() else sessionDials.enabledGenres,
+            )
+        }
+        builtFor = null
+        log("sync merged: $ms")
+        return ms
+    }
+
+    /**
+     * Prepare one random unexplored track off-lock WITHOUT serving/logging it yet
+     * (used to pre-queue 3 instant Random cards + cached 30s previews in the background).
+     */
+    fun prepareWildcard(
+        excludeKeys: Set<String> = emptySet(),
+        excludeStyles: Set<String> = emptySet(),
+    ): PreparedWildcard? {
+        val ratedTags = synchronized(this) {
+            val counts = HashMap<String, Int>()
+            for (j in personalJudgments()) {
+                for (f in j.features) {
+                    if (f.startsWith("tag:")) {
+                        val t = f.removePrefix("tag:")
+                        counts[t] = (counts[t] ?: 0) + 1
+                    }
+                }
+            }
+            counts
+        }
+        val fetched = if (netAvailable) {
+            runCatching {
+                RandomExplorer.fetchWildcard(
+                    store, queue, enricher, ratedTags, lastfmApiKey.trim(), random,
+                    excludeKeys = excludeKeys, excludeStyles = excludeStyles,
+                )
+            }.onFailure { log("prepareWildcard failed: ${it.message}") }.getOrNull()
+        } else null
+
+        val (cand, styleLabel) = synchronized(this) {
+            if (fetched != null) {
+                fetched.first to fetched.second
+            } else {
+                ensurePool(dials = DialSet())
+                val m = model
+                val all = (cacheProven + cacheFresh).distinctBy { it.key() }.filter { it.key() !in excludeKeys }
+                if (all.isEmpty()) return null
+                val distant = all.sortedWith(
+                    compareBy<Candidate> { m?.stats?.knownness(Affinity.features(it)) ?: 0.0 }
+                        .thenBy { it.affinity },
+                ).take(12)
+                val pick = distant[random.nextInt(distant.size)].deepCopy()
+                pick.why = "Offline random seed from the least-explored edge of your local pool"
+                pick to (pick.tags.firstOrNull() ?: pick.cluster.takeIf { it != "other" } ?: "discovery")
+            }
+        }
+        cand.lane = "proven"
+        val rec = synchronized(this) {
+            toRecommendation(cand, observe = false, slot = "wildcard", allowNetwork = false).copy(
+                matchLabel = "Random · $styleLabel",
+                laneLabel = "random",
+            )
+        }
+        val enrichedRec = if (netAvailable) runCatching { enrichRecommendation(rec) }.getOrNull() ?: rec else rec
+        val withVid = if (netAvailable && enrichedRec.videoId.length != 11) {
+            val candVid = candVideoId(cand)
+            val dzId = cand.externalIds["deezer_track"] ?: ""
+            val itUrl = cand.externalIds["itunes_url"] ?: ""
+            val res = runCatching { resolver.resolve(cand.artist, cand.title, candVid, allowNetworkLookup = true, deezerTrackId = dzId, itunesUrl = itUrl) }.getOrNull()
+            if (res != null && res.ok && res.videoId.length == 11) withVideo(enrichedRec, res.videoId, res.source) else enrichedRec
+        } else enrichedRec
+        return PreparedWildcard(cand, styleLabel, withVid)
+    }
+
+    /** Serve a previously prepared wildcard immediately (< 2 ms). */
+    @Synchronized
+    fun servePreparedWildcard(w: PreparedWildcard): Recommendation {
+        val cand = w.cand.deepCopy()
+        cand.lane = "proven"
+        store.putCandidate("proven", cand)
+        val m = model ?: buildModel(listOf(cand))
+        val parts = Affinity.parts(m, cand)
+        cand.affinity = parts.z
+        lastSlot = "wildcard"
+        serveCandidate(Diversity.Pick(cand, "wildcard", 0.0, false), "proven", m)
+        vocab.observe(cand.artist, "artist")
+        if (cand.cluster.isNotEmpty() && cand.cluster != "other") vocab.observe(cand.cluster, "genre")
+        cand.tags.forEach { vocab.observe(it, "tag") }
+        invalidatePrefetch("random wildcard")
+        prefetchVideoIds()
+        return w.rec.copy(
+            affinity = cand.affinity,
+            selection = cand.selection,
+            matchLabel = "Random · ${w.styleLabel}",
+            laneLabel = "random",
+            slot = "wildcard",
+        )
+    }
+
+    /**
+     * Toss in a completely random, unique song from an unexplored corner of musical space
+     * so the user can rate it (or launch Radio from it) to cover new musical territory.
+     */
+    fun tossRandomWildcard(): Recommendation? {
+        val w = prepareWildcard() ?: return null
+        return servePreparedWildcard(w)
+    }
+
+    // ---- Seed Radio ----
+
+    /** Side-effect-free peek of the top [count] Radio tracks for a given card (used for instant Radio preloading). */
+    @Synchronized
+    fun peekRadioFor(
+        artist: String,
+        title: String,
+        tags: List<String> = emptyList(),
+        relatedArtists: List<String> = emptyList(),
+        count: Int = 2,
+    ): List<Recommendation> {
+        val tempSeed = RadioSeed(artist.trim(), title.trim(), tags, relatedArtists)
+        val seedKey = normalizeKey(artist, title)
+        ensurePool(dials = sessionDials)
+        val pool = (cacheProven + cacheFresh)
+            .distinctBy { it.key() }
+            .filter { it.key() != seedKey }
+            .sortedByDescending { c ->
+                val rb = radioBoostFor(c, tempSeed)
+                c.affinity + rb * 2.0 + 0.1 * kotlin.math.tanh(c.score / 4.0)
+            }
+            .take(count)
+        return pool.map { c -> toRecommendation(c, observe = false, slot = "radio", allowNetwork = false) }
+    }
+
+    /** Silently warm the local pool for Seed Radio on a card only when local strong matches are sparse. */
+    fun warmRadioFor(
+        artist: String,
+        title: String,
+        tags: List<String> = emptyList(),
+        relatedArtists: List<String> = emptyList(),
+        minLocalMatches: Int = 3,
+    ) {
+        if (!netAvailable || queue.budgetLeft() < 25) return
+        val tempSeed = RadioSeed(artist.trim(), title.trim(), tags, relatedArtists)
+        val strongLocal = synchronized(this) {
+            ensurePool(dials = sessionDials)
+            (cacheProven + cacheFresh).count { radioBoostFor(it, tempSeed) >= 0.15 }
+        }
+        if (strongLocal >= minLocalMatches) return
+        runCatching {
+            val rep = refiller.refillForTrack(lastfmApiKey.trim(), artist, title, maxNew = 12)
+            if (rep.added() > 0) synchronized(this) { builtFor = null }
+        }.onFailure { log("warmRadioFor failed: ${it.message}") }
+    }
+
+    @Synchronized
+    fun startRadio(artist: String, title: String, tags: List<String> = emptyList(), relatedArtists: List<String> = emptyList()): RadioSeed {
+        val seed = RadioSeed(artist.trim(), title.trim(), tags, relatedArtists)
+        radioSeed = seed
+        builtFor = null
+        invalidatePrefetch("radio → ${seed.label}")
+        log("radio started: ${seed.label}")
+        return seed
+    }
+
+    @Synchronized
+    fun clearRadio() {
+        if (radioSeed == null) return
+        radioSeed = null
+        builtFor = null
+        invalidatePrefetch("radio cleared")
+        log("radio cleared")
+    }
+
+    fun refillForRadio(): Refill.Report? {
+        val seed = radioSeed ?: return null
+        val rep = refiller.refillForTrack(lastfmApiKey.trim(), seed.artist, seed.title)
+        synchronized(this) { builtFor = null }
+        return rep
+    }
+
+    fun radioBoost(c: Candidate): Double {
+        val seed = radioSeed ?: return 0.0
+        return radioBoostFor(c, seed)
+    }
+
+    private fun radioBoostFor(c: Candidate, seed: RadioSeed): Double {
+        val ak = Affinity.artistKey(c.artist)
+        var boost = 0.0
+        if (ak == seed.artistKey) boost = maxOf(boost, 0.30)
+        if (c.relatedToArtists.any { Affinity.artistKey(it) == seed.artistKey }) boost = maxOf(boost, 0.38)
+        val sim = Diversity.similarity(SessionMemory.vibeFeatures(c.artist, c.tags, c.cluster, c.relatedToArtists), seed.featureVec)
+        if (sim > 0.0) boost = maxOf(boost, 0.30 * sim)
+        return boost.coerceIn(0.0, 0.45)
+    }
+
     private fun ensurePool(
         genre: String = "", adventurous: Boolean = false, obscurity: Double = 0.0,
         recency: String = "any", dials: DialSet?, force: Boolean = false,
     ) {
+        val scope = activeScope
         val dialKey = listOf(
             dials?.filters?.toSortedMap()?.toList(), dials?.targets?.toSortedMap()?.toList(),
             dials?.preset ?: "", dials?.enabledGenresKey(),
+            Py.round(discoveryBias, 2), radioSeed?.label ?: "", scope.key(),
         )
         val key = listOf(genre, adventurous, Py.round(obscurity, 2), recency, dialKey)
         if (!force && builtFor == key && (cacheProven.isNotEmpty() || cacheFresh.isNotEmpty())) return
         learning.ensurePriors()
         val day = today()
-        val blocked = store.blockedKeys()
-        val blockedVids = store.blockedVideoIds()
+        val blocked: Set<String>
+        val blockedVids: Set<String>
+        when (scope) {
+            is FeedScope.Bucket -> {
+                // Inside a custom vibe playlist / Friends feed: hide tracks already judged in THIS bucket
+                // or globally disliked, while allowing past global likes to be discovered for a new playlist!
+                val bucketKeys = activeBucketEntries(scope.bucketId).keys
+                val globalDisliked = personalJudgments().filter { it.rating == "dislike" }.map { it.key }.toSet()
+                blocked = bucketKeys + globalDisliked
+                blockedVids = emptySet()
+            }
+            else -> {
+                blocked = store.blockedKeys()
+                blockedVids = store.blockedVideoIds()
+            }
+        }
         val calib = store.latestCalibration()
 
         val allProven = store.candidates("proven")
@@ -260,13 +577,43 @@ class LocalEngine(
         val wProven = learning.sampleWeights("proven", cluster, random) + artistW
         val wFresh = learning.sampleWeights("fresh", cluster, random) + artistW
         val freshDays = freshExpandDays ?: EngineConfig.FRESH_DAYS
-        val (proven, ps) = Lanes.selectProven(store, provenRaw, wProven, obscurity, adventurous, genre, dials, calib, day)
-        val (fresh, fs) = Lanes.selectFresh(store, freshRaw, wFresh, obscurity, adventurous, genre, dials, calib, day, freshMinConfidence, freshDays)
-        val m = buildModel(provenRawAll + freshRawAll)
+        val (m, scopeCentroid, bucketProfile) = buildModelForScope(scope, provenRawAll + freshRawAll, artistW)
         model = m
-        // Artist spacing is now done per card by MMR (Diversity), not by dropping candidates here.
-        cacheProven = Affinity.rank(m, proven)
-        cacheFresh = Affinity.rank(m, fresh)
+
+        // When inside a playlist with training data, gate & heavily bias candidates toward THAT playlist's taste
+        // so unrelated global tracks never bleed in, while Global remains holistic across all training data.
+        val bucketActive = scope is FeedScope.Bucket && bucketProfile != null && bucketProfile.hasPositives
+        val (proven, ps) = if (bucketActive) {
+            val aligned = filterForBucketAlignment(provenRaw, bucketProfile!!)
+            aligned.forEach { c ->
+                val metrics = Lanes.contextMetrics(c, day)
+                Scorer.score(c, emptyMap(), "proven", obscurity, adventurous, genre, dials, calib, metrics, day)
+            }
+            aligned to mapOf("filter_rejects" to 0, "weak_or_low_confidence_rejects" to (provenRaw.size - aligned.size), "scored" to aligned.size)
+        } else {
+            Lanes.selectProven(store, provenRaw, wProven, obscurity, adventurous, genre, dials, calib, day)
+        }
+        val (fresh, fs) = if (bucketActive) {
+            val aligned = filterForBucketAlignment(freshRaw, bucketProfile!!)
+            Lanes.selectFresh(store, aligned, emptyMap(), obscurity, adventurous, genre, dials, calib, day, minConfidence = 0.0, freshDays = freshDays)
+        } else {
+            Lanes.selectFresh(store, freshRaw, wFresh, obscurity, adventurous, genre, dials, calib, day, freshMinConfidence, freshDays)
+        }
+
+        val vibeFn: (Candidate) -> Double = { session.vibeScore(it) }
+        val radioFn: (Candidate) -> Double = { c ->
+            val rb = radioBoost(c)
+            val sb = if (bucketActive) {
+                val align = playlistAlignment(c, bucketProfile!!)
+                (0.65 * align).coerceIn(0.0, 0.70)
+            } else if (scopeCentroid.isNotEmpty()) {
+                val sim = Diversity.similarity(SessionMemory.vibeFeatures(c.artist, c.tags, c.cluster, c.relatedToArtists), scopeCentroid)
+                (0.28 * sim).coerceIn(0.0, 0.30)
+            } else 0.0
+            maxOf(rb, sb)
+        }
+        cacheProven = Affinity.rank(m, proven, vibeFn = vibeFn, radioFn = radioFn)
+        cacheFresh = Affinity.rank(m, fresh, vibeFn = vibeFn, radioFn = radioFn)
         lastFilterStats = mapOf(
             "proven" to ps, "fresh" to fs, "quality" to mapOf("proven" to qp.stats, "fresh" to qf.stats),
             "funnel" to mapOf(
@@ -298,32 +645,38 @@ class LocalEngine(
                     "can_expand" to (freshExpandDays == null),
                     "funnel" to ((lastFilterStats["funnel"] as? Map<String, Any>)?.get("fresh") ?: emptyMap<String, Any>()),
                 )
-                log("fresh lane exhausted: ${lastExhaustion}")
+                log("fresh lane exhausted: $lastExhaustion")
             }
             return null
         }
         val pool = if (chosen == "fresh") cacheFresh else cacheProven
         val m = model ?: return null
-        val pick = Diversity.pick(pool, history, m.stats) ?: return null
+        val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
+        val pick = Diversity.pick(pool, history, m.stats, m.knownArtists, topK = topK) ?: return null
         return serveCandidate(pick, chosen, m)
     }
 
-    /** Side effects of putting [pick] on screen: pool removal, session, MMR history, served log. */
     private fun serveCandidate(pick: Diversity.Pick, chosen: String, m: Affinity.Model): Candidate {
         val cand = pick.cand
-        lastSlot = pick.slot
+        lastSlot = if (radioSeed != null && radioBoost(cand) > 0.1) "radio" else pick.slot
         cacheProven = cacheProven.filter { it.key() != cand.key() }
         cacheFresh = cacheFresh.filter { it.key() != cand.key() }
         session.recordServed(cand.artist, cand.title)
-        history += Diversity.served(cand)
+        history += Diversity.served(cand, m.knownArtists)
         val parts = Affinity.parts(m, cand)
+        // Persist actual source signals so rate() trains the real sources instead of hardcoded defaults.
+        if (cand.sourceSignals.isNotEmpty()) {
+            store.setMeta("sig:${cand.key()}", buildJsonObject {
+                cand.sourceSignals.forEach { (k, v) -> put(k, v) }
+            }.toString())
+        }
         val snapshot = JsonCodec.metricsJson(cand.metrics).toMutableMap()
         snapshot["_log"] = buildJsonObject {
             put("session", sessionId); put("model", modelVersion); put("slot", pick.slot); put("slot_no", history.size)
             put("lane_choice", chosen); put("affinity", cand.affinity); put("selection", cand.selection)
             put("p_like", cand.confidence); put("legacy_score", cand.score); put("mmr_penalty", pick.mmrPenalty)
             put("spacing_relaxed", pick.relaxed); put("seed", parts.seed); put("tags", parts.tags)
-            put("artist", parts.artist); put("label", parts.label)
+            put("artist", parts.artist); put("label", parts.label); put("collab", parts.collab)
         }
         servedLogIds[cand.key()] = store.logRecommendation(
             LogRow(
@@ -347,19 +700,161 @@ class LocalEngine(
         return rec
     }
 
-    // ================= next-card prefetch =================
+    /** NetEase-style Daily Picks: diverse batch of up to [count] picks with zero side effects (not served/logged). */
+    @Synchronized
+    fun dailyPicks(count: Int = 25, enabledGenres: List<String>? = null): List<Recommendation> =
+        peekUpcoming(count = count, lane = "auto", enabledGenres = enabledGenres)
 
     /**
-     * Bumped by every change that can make a prefetched card wrong other than a
-     * plain rating of the current card (those are checked individually): undo,
-     * dials/chips/lane, imports, fresh settings, friends-mode actions.
+     * Peek the next [count] upcoming cards for [lane] / [enabledGenres] with zero side effects
+     * (used for preloading the next 1–2 30s previews and for Daily Picks).
      */
+    @Synchronized
+    fun peekUpcoming(count: Int = 2, lane: String = "auto", enabledGenres: List<String>? = null): List<Recommendation> {
+        val dials = requestDials(lane, enabledGenres)
+        val lanePref = if (dials.lane.isNotEmpty() && dials.lane != "auto") dials.lane else lane
+        ensurePool(dials = dials)
+        val m = model ?: return emptyList()
+        var cp = cacheProven.toList()
+        var cf = cacheFresh.toList()
+        val simHistory = history.toMutableList()
+        val out = ArrayList<Recommendation>(count)
+        repeat(count) {
+            val chosen = Diversity.chooseLane(lanePref, cp, cf, simHistory) ?: return out
+            val pool = if (chosen == "fresh") cf else cp
+            val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
+            val pk = Diversity.pick(pool, simHistory, m.stats, m.knownArtists, topK = topK) ?: return out
+            val c = pk.cand
+            cp = cp.filter { it.key() != c.key() }
+            cf = cf.filter { it.key() != c.key() }
+            simHistory += Diversity.served(c, m.knownArtists)
+            out += toRecommendation(c, observe = false, slot = pk.slot, allowNetwork = false)
+        }
+        return out
+    }
+
+    /** Library / History view: active latest ratings with video/artwork/playlist info for re-rating or starting Radio. */
+    data class HistoryItem(
+        val rating: String,
+        val createdAt: Double,
+        val rec: Recommendation,
+        val friendsRating: String? = null,
+        val playlists: List<String> = emptyList(),
+    )
+
+    @Synchronized
+    fun ratedHistory(filter: String? = null, limit: Int = 200): List<HistoryItem> {
+        ensureBuiltInBuckets()
+        val selfBuckets = store.buckets(includeArchived = false).filter { it.ownerId == "self" }.associateBy { it.id }
+        val keyBucketRatings = HashMap<String, LinkedHashMap<String, String>>()
+        for (e in store.allBucketEntries(50_000)) {
+            if (e.bucketId !in selfBuckets) continue
+            keyBucketRatings.getOrPut(e.key) { LinkedHashMap() }[e.bucketId] = e.rating
+        }
+        if (filter == "friends") {
+            val latestPersonal = LinkedHashMap<String, RatingRow>()
+            for (r in store.ratings(100_000)) if (r.key !in latestPersonal) latestPersonal[r.key] = r
+            return bucketTracks(FRIENDS_BUCKET_ID).take(limit).map { bt ->
+                val k = normalizeKey(bt.rec.artist, bt.rec.title)
+                val bMap = keyBucketRatings[k].orEmpty()
+                val plNames = bMap.entries.filter { it.value == "love" || it.value == "like" }.mapNotNull { selfBuckets[it.key]?.name }
+                HistoryItem(latestPersonal[k]?.rating ?: bt.rating, bt.createdAt, bt.rec, bt.rating, plNames)
+            }
+        }
+        val seen = HashSet<String>()
+        val out = ArrayList<HistoryItem>()
+        for (r in store.ratings(10_000)) {
+            if (!seen.add(r.key)) continue
+            if (filter != null && r.rating != filter) continue
+            val cand = store.candidateByKey(r.key)
+            val tags = cand?.tags?.takeIf { it.isNotEmpty() }
+                ?: store.meta("feat:${r.key}")?.split('\u0001')
+                    ?.filter { it.startsWith("tag:") }?.map { it.removePrefix("tag:") }
+                ?: emptyList()
+            val candVid = cand?.let { candVideoId(it) } ?: ""
+            val res = resolver.resolve(r.artist, r.title, candVid, allowNetworkLookup = false)
+            val vid = if (res.ok && res.videoId.length == 11) res.videoId else ""
+            val search = YouTubeIds.searchUrl(r.artist, r.title)
+            val rec = Recommendation(
+                artist = r.artist, title = r.title, lane = r.lane.ifEmpty { "proven" },
+                confidence = r.predictedConfidence ?: 0.0, cluster = r.cluster, tags = tags,
+                ytmUrl = if (vid.isNotEmpty()) YouTubeIds.watchUrl(vid) else search,
+                ytmSearchUrl = search, ytmIntent = YouTubeIds.intentUri(r.artist, r.title, vid),
+                ytmHandoff = if (vid.isNotEmpty()) "watch" else "search_fallback",
+                videoId = vid, resolveSource = res.source,
+                album = cand?.album ?: "", releaseDate = cand?.releaseDate ?: "",
+                artworkUrl = cand?.externalIds?.get("artwork_url") ?: "",
+                previewUrl = cand?.previewUrl ?: "",
+                deezerTrackId = cand?.externalIds?.get("deezer_track") ?: "",
+                relatedToArtists = cand?.relatedToArtists ?: emptyList(),
+            )
+            val bMap = keyBucketRatings[r.key].orEmpty()
+            val fr = bMap[FRIENDS_BUCKET_ID]?.takeIf { it == "love" || it == "like" }
+            val plNames = bMap.entries.filter { it.value == "love" || it.value == "like" }.mapNotNull { selfBuckets[it.key]?.name }
+            out += HistoryItem(r.rating, r.createdAt, rec, fr, plNames)
+            if (out.size >= limit) break
+        }
+        return out
+    }
+
+    /** Add a track shared from YouTube Music (or manual entry) directly into seeds + exact video ID cache. */
+    @Synchronized
+    fun addManualSeed(artist: String, title: String, videoId: String = "", alsoLove: Boolean = true): Recommendation {
+        val a = artist.trim()
+        val t = title.trim()
+        val key = normalizeKey(a, t)
+        val vid = YouTubeIds.extract(videoId) ?: ""
+        val now = clock()
+        store.tx {
+            if (!store.hasSeedKey(key)) {
+                store.putSeed(SeedRow(a, t, key, "yt_shared", vid, holdout = false))
+            }
+            store.putBlockedKey(key)
+            if (vid.length == 11) {
+                store.putBlockedVideoId(vid)
+                store.putResolve(ResolveRow(key, a, t, vid, 1.0, t, "ok", "yt_shared", null, now))
+            }
+        }
+        val cluster = Clusters.assign(emptyList(), a, t)
+        val search = YouTubeIds.searchUrl(a, t)
+        val rec = Recommendation(
+            artist = a, title = t, lane = "proven", cluster = cluster,
+            ytmUrl = if (vid.length == 11) YouTubeIds.watchUrl(vid) else search,
+            ytmSearchUrl = search, ytmIntent = YouTubeIds.intentUri(a, t, vid),
+            ytmHandoff = if (vid.length == 11) "watch" else "search_fallback",
+            videoId = vid, resolveSource = if (vid.length == 11) "yt_shared" else "",
+        )
+        if (alsoLove) {
+            rate(a, t, "love", "proven", cluster, predictedConfidence = 1.0, shown = rec)
+        } else {
+            builtFor = null
+            invalidatePrefetch("manual seed added")
+        }
+        log("seed added from share: $a – $t (vid=$vid, love=$alsoLove)")
+        return rec
+    }
+
+    /** True when the ready proven pool is running low and a background refill is worthwhile. */
+    @Synchronized
+    fun needsAutoRefill(minReady: Int = 120): Boolean {
+        if (!netAvailable || queue.budgetLeft() < 20) return false
+        val lastAt = runCatching {
+            store.meta("refill_last")?.let {
+                Regex("\"at\"\\s*:\\s*([0-9.eE+-]+)").find(it)?.groupValues?.get(1)?.toDoubleOrNull()
+            }
+        }.getOrNull() ?: 0.0
+        if (clock() - lastAt < 3600.0) return false // at most once per hour automatically
+        ensurePool(dials = DialSet())
+        return cacheProven.size < minReady
+    }
+
+    // ================= next-card prefetch =================
+
     @Volatile var stateGen: Long = 0
         private set
 
     private fun invalidatePrefetch(why: String) { stateGen++; log("prefetch invalidated: $why") }
 
-    /** A card computed ahead of time (pool build + pick + video resolve); NOT served or logged yet. */
     data class Prefetched(
         val rec: Recommendation,
         internal val pick: Diversity.Pick,
@@ -378,13 +873,12 @@ class LocalEngine(
     }
 
     private fun requestKey(lane: String, d: DialSet): String =
-        listOf(lane.ifEmpty { "auto" }, d.lane, d.preset, d.enabledGenresKey(), d.filters.toSortedMap(), d.targets.toSortedMap()).toString()
+        listOf(
+            lane.ifEmpty { "auto" }, d.lane, d.preset, d.enabledGenresKey(),
+            d.filters.toSortedMap(), d.targets.toSortedMap(),
+            Py.round(discoveryBias, 2), radioSeed?.label ?: "", activeScope.key(),
+        ).toString()
 
-    /**
-     * Compute the card that would follow the one on screen — pool rebuild, MMR pick,
-     * local + (bounded) online video resolve — without serving or logging it.
-     * Call off the UI thread while the current card is showing.
-     */
     fun prefetchNext(lane: String = "auto", enabledGenres: List<String>? = null, videoWaitMs: Long = 2_500): Prefetched? {
         val t0 = System.nanoTime()
         val pre = synchronized(this) {
@@ -393,24 +887,24 @@ class LocalEngine(
             ensurePool(dials = dials)
             val chosen = Diversity.chooseLane(lanePref, cacheProven, cacheFresh, history) ?: return null
             val m = model ?: return null
-            val pick = Diversity.pick(if (chosen == "fresh") cacheFresh else cacheProven, history, m.stats) ?: return null
+            val pool = if (chosen == "fresh") cacheFresh else cacheProven
+            val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
+            val pick = Diversity.pick(pool, history, m.stats, m.knownArtists, topK = topK) ?: return null
             val rec = toRecommendation(pick.cand, observe = false, slot = pick.slot)
             Prefetched(rec, pick, chosen, stateGen, requestKey(lane, dials), history.size, 0)
         }
-        // Give a pending online lookup more time here (off the lock): nobody is waiting on this card yet.
         val rec = if (pre.rec.videoId.length != 11) awaitVideo(pre.rec, videoWaitMs) ?: pre.rec else pre.rec
         val ms = (System.nanoTime() - t0) / 1_000_000
         log("prefetch ready in $ms ms: ${rec.artist} – ${rec.title} (${rec.ytmHandoff}, ${pre.pick.slot})")
         return pre.copy(rec = rec, computeMs = ms)
     }
 
-    /** Why [p] can no longer be shown as the next card, or null if it is still valid. */
     @Synchronized
     fun prefetchInvalidReason(p: Prefetched, lane: String = "auto", enabledGenres: List<String>? = null): String? {
         val c = p.pick.cand
         val dials = requestDials(lane, enabledGenres)
         return when {
-            p.gen != stateGen -> "state changed (undo / dials / import / settings / friends)"
+            p.gen != stateGen -> "state changed (undo / dials / import / settings / friends / radio)"
             p.requestKey != requestKey(lane, dials) -> "lane or chips changed"
             p.historySize != history.size -> "another card was served"
             history.any { it.key == c.key() } -> "already served"
@@ -427,19 +921,13 @@ class LocalEngine(
         }
     }
 
-    /** [rec] null = nothing left (same as next() returning null). */
     data class Shown(val rec: Recommendation?, val usedPrefetch: Boolean, val reason: String?)
 
-    /**
-     * Serve the prefetched card now that it is on screen (logged at display, not at
-     * prefetch). If something since made it invalid, a fresh pick is served instead
-     * and returned so the UI can swap it in.
-     */
     @Synchronized
     fun showPrefetched(p: Prefetched, lane: String = "auto", enabledGenres: List<String>? = null): Shown {
         val why = prefetchInvalidReason(p, lane, enabledGenres)
         if (why == null) {
-            ensurePool(dials = requestDials(lane, enabledGenres)) // rebuild after the rating so the pool/model are current
+            ensurePool(dials = requestDials(lane, enabledGenres))
             val m = model
             if (m != null) {
                 lastExhaustion = null
@@ -458,10 +946,6 @@ class LocalEngine(
         return Shown(next(lane, enabledGenres), false, why ?: "no model")
     }
 
-    /**
-     * Atomically: persist the rating (or not-now) of the card that was on screen,
-     * then serve the prefetched card already displayed. Returns undo depth + outcome.
-     */
     @Synchronized
     fun rateAndShowPrefetched(
         shown: Recommendation, rating: String, p: Prefetched, lane: String = "auto", enabledGenres: List<String>? = null,
@@ -474,57 +958,136 @@ class LocalEngine(
     private fun candVideoId(c: Candidate): String =
         YouTubeIds.extract(c.youtubeUrl) ?: c.externalIds["youtube"] ?: c.externalIds["youtube_id"] ?: ""
 
-    /** Queue (or join) a background online lookup; never runs on the caller's thread. */
-    private fun resolveInBackground(artist: String, title: String, candVid: String): java.util.concurrent.Future<ResolveResult>? {
+    private fun resolveInBackground(
+        artist: String,
+        title: String,
+        candVid: String,
+        deezerTrackId: String = "",
+        itunesUrl: String = "",
+    ): java.util.concurrent.Future<ResolveResult>? {
         val ex = bg ?: return null
         val key = normalizeKey(artist, title)
         pendingResolves[key]?.let { if (!it.isDone || runCatching { it.get().ok }.getOrDefault(false)) return it }
         if (pendingResolves.size > 200) pendingResolves.entries.removeIf { it.value.isDone }
-        return ex.submit<ResolveResult> { resolver.resolve(artist, title, candVid, allowNetworkLookup = true) }
-            .also { pendingResolves[key] = it }
+        return ex.submit<ResolveResult> {
+            resolver.resolve(artist, title, candVid, allowNetworkLookup = true, deezerTrackId = deezerTrackId, itunesUrl = itunesUrl)
+        }.also { pendingResolves[key] = it }
     }
 
-    /** Look up video IDs for the next few pool heads in the background so their cards open as exact videos. */
     private fun prefetchVideoIds(n: Int = 3) {
         if (!netAvailable) return
         for (c in (cacheProven.take(n - 1) + cacheFresh.take(1))) {
+            val dzId = c.externalIds["deezer_track"] ?: ""
+            val itUrl = c.externalIds["itunes_url"] ?: ""
             val local = resolver.resolve(c.artist, c.title, candVideoId(c), allowNetworkLookup = false)
-            if (!local.ok && resolver.canLookup(c.artist, c.title)) resolveInBackground(c.artist, c.title, candVideoId(c))
+            if (!local.ok && resolver.canLookup(c.artist, c.title)) {
+                resolveInBackground(c.artist, c.title, candVideoId(c), dzId, itUrl)
+            }
         }
     }
 
-    /**
-     * Wait (off the engine lock) up to [timeoutMs] for a pending background lookup
-     * of [r]; returns the upgraded card when a video ID was found, else null.
-     */
     fun awaitVideo(r: Recommendation, timeoutMs: Long = 10_000): Recommendation? {
         if (r.videoId.length == 11) return null
         val f = pendingResolves[normalizeKey(r.artist, r.title)] ?: return null
         val res = try { f.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Exception) { return null }
-        // Re-read locally so a saved "wrong song" correction still wins over the lookup.
         val final = resolver.resolve(r.artist, r.title, "", allowNetworkLookup = false).takeIf { it.ok } ?: res
         if (!final.ok || final.videoId.length != 11) return null
         return withVideo(r, final.videoId, final.source)
     }
+
+    /** Enrich a displayed card on-demand (artwork, tags, album, release date, legal 30s preview) off-lock. */
+    fun enrichRecommendation(r: Recommendation): Recommendation? {
+        if (!netAvailable) return null
+        val key = normalizeKey(r.artist, r.title)
+        val cand = synchronized(this) { store.candidateByKey(key) } ?: Candidate(
+            artist = r.artist, title = r.title, album = r.album, releaseDate = r.releaseDate,
+            tags = r.tags, previewUrl = r.previewUrl,
+            externalIds = LinkedHashMap<String, String>().apply {
+                if (r.deezerTrackId.isNotEmpty()) put("deezer_track", r.deezerTrackId)
+                if (r.artworkUrl.isNotEmpty()) put("artwork_url", r.artworkUrl)
+            },
+        )
+        val changed = enricher.enrichCandidate(cand, lastfmApiKey.trim())
+        if (!changed) return null
+        synchronized(this) {
+            val pool = if (r.lane == "fresh") "fresh" else "proven"
+            if (store.candidateByKey(key) != null) store.updateCandidate(pool, cand)
+            cand.tags.forEach { vocab.observe(it, "tag") }
+        }
+        return r.copy(
+            album = cand.album.ifEmpty { r.album },
+            releaseDate = cand.releaseDate.ifEmpty { r.releaseDate },
+            artworkUrl = cand.externalIds["artwork_url"] ?: r.artworkUrl,
+            previewUrl = cand.previewUrl.ifEmpty { r.previewUrl },
+            tags = cand.tags.ifEmpty { r.tags },
+            cluster = if (cand.cluster.isNotEmpty() && cand.cluster != "other") cand.cluster else r.cluster,
+        )
+    }
+
+    fun enrichPoolBatch(limit: Int = 20): Int {
+        if (!netAvailable) return 0
+        val n = enricher.enrichBatch(limit, lastfmApiKey.trim())
+        if (n > 0) synchronized(this) { builtFor = null }
+        return n
+    }
+
+    fun freshPreviewUrls(r: Recommendation): List<String> {
+        if (!netAvailable) return listOfNotNull(r.previewUrl.takeIf { it.isNotEmpty() })
+        return enricher.freshPreviewUrls(
+            artist = r.artist,
+            title = r.title,
+            deezerTrackId = r.deezerTrackId,
+            existingUrl = r.previewUrl,
+            onDeezerFound = { dz ->
+                val key = normalizeKey(r.artist, r.title)
+                synchronized(this) {
+                    val existing = store.candidateByKey(key)
+                    if (existing != null) {
+                        var dirty = false
+                        if (dz.trackId.isNotEmpty() && existing.externalIds["deezer_track"].isNullOrEmpty()) {
+                            existing.externalIds["deezer_track"] = dz.trackId; dirty = true
+                        }
+                        if (dz.artworkUrl.isNotEmpty() && existing.externalIds["artwork_url"].isNullOrEmpty()) {
+                            existing.externalIds["artwork_url"] = dz.artworkUrl; dirty = true
+                        }
+                        if (dz.previewUrl.isNotEmpty()) {
+                            existing.previewUrl = dz.previewUrl; dirty = true
+                        }
+                        if (dirty) {
+                            val pool = if (r.lane == "fresh") "fresh" else "proven"
+                            store.updateCandidate(pool, existing)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    fun freshPreviewUrl(r: Recommendation): String? = freshPreviewUrls(r).firstOrNull()
 
     private fun withVideo(r: Recommendation, vid: String, source: String) = r.copy(
         videoId = vid, ytmUrl = YouTubeIds.watchUrl(vid), ytmHandoff = "watch",
         ytmIntent = YouTubeIds.intentUri(r.artist, r.title, vid), resolveSource = source,
     )
 
-    private fun toRecommendation(c: Candidate, observe: Boolean = true, slot: String = lastSlot): Recommendation {
+    private fun toRecommendation(
+        c: Candidate,
+        observe: Boolean = true,
+        slot: String = lastSlot,
+        allowNetwork: Boolean = true,
+    ): Recommendation {
         val candVid = candVideoId(c)
-        // Local first (bundled/pre-resolved IDs, cache, seeds, correction) — instant.
+        val dzId = c.externalIds["deezer_track"] ?: ""
+        val itUrl = c.externalIds["itunes_url"] ?: ""
         var res = resolver.resolve(c.artist, c.title, candVid, allowNetworkLookup = false)
-        if (!res.ok && resolver.canLookup(c.artist, c.title)) {
-            // Online lookup runs in the background; wait only briefly so next() stays fast.
-            val f = resolveInBackground(c.artist, c.title, candVid)
+        if (allowNetwork && !res.ok && resolver.canLookup(c.artist, c.title)) {
+            val f = resolveInBackground(c.artist, c.title, candVid, dzId, itUrl)
             res = try {
                 f?.get(resolveWaitMs, java.util.concurrent.TimeUnit.MILLISECONDS) ?: res
             } catch (_: java.util.concurrent.TimeoutException) {
                 log("resolve: ${c.artist} – ${c.title} still looking up in background (>${resolveWaitMs} ms)")
                 res.copy(status = "pending", chain = res.chain + "background")
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 res
             }
         }
@@ -537,6 +1100,7 @@ class LocalEngine(
         val search = YouTubeIds.searchUrl(c.artist, c.title)
         val nRatings = model?.ratingsCount ?: 0
         val expanded = c.lane == "fresh" && (freshExpandDays ?: EngineConfig.FRESH_DAYS) > EngineConfig.FRESH_DAYS
+        val known = model?.knownArtists?.contains(Affinity.artistKey(c.artist)) == true
         return Recommendation(
             artist = c.artist, title = c.title, lane = c.lane, confidence = c.confidence, score = c.score,
             why = c.why, ytmUrl = if (vid.isNotEmpty()) YouTubeIds.watchUrl(vid) else search,
@@ -546,6 +1110,10 @@ class LocalEngine(
             affinity = c.affinity, selection = c.selection, slot = slot,
             matchLabel = Affinity.matchLabel(c.affinity, nRatings, c.confidence, slot == "exploration"),
             laneLabel = if (expanded) "fresh (${freshExpandDays}-day)" else c.lane,
+            album = c.album, releaseDate = c.releaseDate,
+            artworkUrl = c.externalIds["artwork_url"] ?: "",
+            previewUrl = c.previewUrl, deezerTrackId = dzId,
+            isKnownArtist = known, relatedToArtists = c.relatedToArtists,
         )
     }
 
@@ -557,7 +1125,7 @@ class LocalEngine(
     ) {
         require(rating in Learning.RATINGS) { "rating must be love|like|meh|skip|dislike|not_now" }
         val key = normalizeKey(artist, title)
-        val cl = cluster.ifEmpty { Clusters.assign(emptyList(), artist, title) }
+        val cl = cluster.ifEmpty { Clusters.assign(shown?.tags ?: emptyList(), artist, title) }
         val conf = predictedConfidence ?: store.lastLog(key)?.confidence
         val rec = shown ?: Recommendation(
             artist = artist, title = title, lane = lane, confidence = conf ?: 0.0, cluster = cl,
@@ -566,10 +1134,10 @@ class LocalEngine(
         )
         val artistCf = Py.casefold(artist).trim()
         val sessionBefore = session.blockedPatterns[artistCf]?.toSet()
+        val vibeBefore = session.snapshotVibe()
         if (rating == "not_now") {
             val fid = store.addFeedback(key, "not_now", artist, title, "", lane, clock())
-            pushUndo(UndoEntry("not_now", rec, null, fid, emptyList(), emptyList(), artistCf, sessionBefore))
-            // not_now never changes the lane: anything sticky goes back to auto.
+            pushUndo(UndoEntry("not_now", rec, null, fid, emptyList(), emptyList(), artistCf, sessionBefore, vibeBefore))
             if (sessionDials.lane != "auto") sessionDials = sessionDials.copy(lane = "auto")
             return
         }
@@ -578,18 +1146,17 @@ class LocalEngine(
         learning.ensurePriors()
         val weightSnap = (learning.affectedKeys(features, rating, learnLane, cl) + learning.artistAffinityKeys(artist, rating))
             .distinct().map { it to store.getWeight(it.first, it.second) }
-        val artistRowBefore = learning.artistAffinityKeys(artist, rating).firstOrNull()?.let { store.getWeight(it.first, it.second) }
         val tagSnap = listOfNotNull(vocab.rowKey(artist, "artist")).map { it to store.getTag(it.first, it.second) }
         if (rating == "meh" || rating == "skip" || rating == "dislike") {
             session.recordNegative(artist, title, rating)
-            builtFor = null
         }
-        // Artist penalty changed → rebuild the pool.
-        if (rating == "dislike" || (artistRowBefore != null && artistRowBefore.weight < 0)) builtFor = null
-        // Affinity stats are derived from ratings → rebuild the pool so the next card reflects this rating.
+        session.recordVibe(artist, rec.tags, rec.cluster.ifEmpty { cl }, rating, rec.relatedToArtists)
         builtFor = null
-        if (store.meta("feat:$key") == null) {
-            store.setMeta("feat:$key", Affinity.features(artist, rec.tags, rec.cluster.ifEmpty { cl }, null).joinToString("\u0001"))
+        val cand = store.candidateByKey(key)
+        val effTags = rec.tags.ifEmpty { cand?.tags ?: emptyList() }
+        val effLabel = cand?.externalIds?.get("label")
+        if (store.meta("feat:$key") == null || effTags.isNotEmpty()) {
+            store.setMeta("feat:$key", Affinity.features(artist, effTags, rec.cluster.ifEmpty { cl }, effLabel).joinToString("\u0001"))
         }
         val rid = store.tx {
             val id = store.addRating(RatingRow(artist, title, key, rating, lane, cl, conf, clock()))
@@ -598,10 +1165,9 @@ class LocalEngine(
             vocab.observe(artist, "artist")
             id
         }
-        pushUndo(UndoEntry(rating, rec, rid, null, weightSnap, tagSnap, artistCf, sessionBefore))
+        pushUndo(UndoEntry(rating, rec, rid, null, weightSnap, tagSnap, artistCf, sessionBefore, vibeBefore))
     }
 
-    /** `POST /not_now`: postpone, no taste penalty. */
     @Synchronized
     fun notNow(artist: String, title: String, lane: String = "", shown: Recommendation? = null) =
         rate(artist, title, "not_now", lane, shown = shown)
@@ -611,7 +1177,6 @@ class LocalEngine(
         while (undoStack.size > MAX_UNDO) undoStack.removeFirst()
     }
 
-    /** Keys in the ready pools after (re)building with the session dials (Debug/tests). */
     @Synchronized
     fun readyPoolKeys(): Set<String> {
         ensurePool(dials = sessionDials)
@@ -621,12 +1186,6 @@ class LocalEngine(
     @Synchronized
     fun undoDepth(): Int = undoStack.size
 
-    /**
-     * `POST /undo`: revert the most recent rating / not-now exactly — delete its
-     * row, restore the pre-update weight + tag rows, restore session suppression —
-     * and return that card to re-show. [displacedKey] (the card currently on
-     * screen, served after the rating) is un-served so it goes back into the pool.
-     */
     @Synchronized
     fun undo(displacedKey: String? = null): UndoResult? {
         val e = undoStack.removeLastOrNull() ?: return null
@@ -635,6 +1194,8 @@ class LocalEngine(
         store.tx {
             e.ratingId?.let { store.deleteRating(it) }
             e.feedbackId?.let { store.deleteFeedback(it) }
+            e.secondaryFeedbackIds.forEach { store.deleteFeedback(it) }
+            e.bucketEntryIds.forEach { store.deleteBucketEntry(it) }
             for ((k, row) in e.weights) {
                 if (row == null) store.deleteWeight(k.first, k.second)
                 else store.putWeight(k.first, k.second, row, clock())
@@ -652,8 +1213,7 @@ class LocalEngine(
             if (e.sessionPatterns == null) session.blockedPatterns.remove(e.artistCf)
             else session.blockedPatterns[e.artistCf] = e.sessionPatterns.toMutableSet()
         }
-        // The undone card is "current" again (served, not in the pool); rebuild so
-        // suppressed variants and the displaced card become available again.
+        session.restoreVibe(e.vibeSnapshot)
         session.recordServed(e.rec.artist, e.rec.title)
         cacheProven = cacheProven.filter { it.key() != key }
         cacheFresh = cacheFresh.filter { it.key() != key }
@@ -661,21 +1221,727 @@ class LocalEngine(
         return UndoResult(e.rec, undoStack.size)
     }
 
-    // ================= batch 2 helpers =================
+    // ================= affinity & funnel helpers =================
 
     private fun featuresOfJudged(r: RatingRow): List<String> =
         store.meta("feat:${r.key}")?.split('\u0001')?.filter { it.isNotEmpty() }
             ?: Affinity.features(r.artist, emptyList(), r.cluster, null)
 
-    /** Personal profile: one active judgment per recording from the ratings table (exact under undo). */
     private fun personalJudgments(): List<Affinity.Judgment> =
         Affinity.activeJudgments(store.ratings(100_000).asReversed().map { Affinity.Judgment(it.key, it.rating, featuresOfJudged(it)) })
 
-    private fun buildModel(pool: List<Candidate>): Affinity.Model {
+    private fun buildModel(pool: List<Candidate>, artistDislikes: Map<String, Double> = learning.artistWeights()): Affinity.Model {
         val active = personalJudgments()
+        val sc = store.seedArtistCounts()
         return Affinity.Model(
-            Affinity.stats(active), Affinity.seedProfile(store.seedArtistCounts()), Affinity.idf(pool), active.size,
+            stats = Affinity.stats(active),
+            profile = Affinity.seedProfile(sc, active),
+            idf = Affinity.idf(pool),
+            ratingsCount = active.size,
+            knownArtists = Affinity.knownArtistsFromSeeds(sc),
+            artistDislikes = artistDislikes,
+            discoveryBias = discoveryBias,
         )
+    }
+
+    private data class BucketProfile(
+        val artists: Set<String>,
+        val tags: Set<String>,
+        val clusters: Set<String>,
+        val centroid: Map<String, Double>,
+        val hasPositives: Boolean,
+    )
+
+    private data class ScopeModel(
+        val model: Affinity.Model,
+        val centroid: Map<String, Double>,
+        val bucketProfile: BucketProfile? = null,
+    )
+
+    /** Alignment score in [0, 1] measuring how strongly candidate [c] matches a playlist's positive training data. */
+    private fun playlistAlignment(c: Candidate, profile: BucketProfile): Double {
+        if (!profile.hasPositives) return 0.0
+        var score = 0.0
+        val ak = Affinity.artistKey(c.artist)
+        if (ak.isNotEmpty() && ak in profile.artists) score = maxOf(score, 1.0)
+        if (c.relatedToArtists.any { Affinity.artistKey(it) in profile.artists }) score = maxOf(score, 0.85)
+
+        val candTags = CandidateQuality.tagSet(c)
+        if (candTags.isNotEmpty() && profile.tags.isNotEmpty()) {
+            val overlap = candTags.count { it in profile.tags }
+            if (overlap > 0) {
+                val ratio = overlap.toDouble() / minOf(candTags.size, 4).toDouble()
+                score = maxOf(score, (0.35 + 0.45 * ratio.coerceAtMost(1.0)).coerceAtMost(0.82))
+            }
+        }
+        val cl = Py.casefold(c.cluster).trim()
+        if (cl.isNotEmpty() && cl != "other" && cl in profile.clusters) {
+            score = maxOf(score, 0.45)
+        }
+        if (profile.centroid.isNotEmpty()) {
+            val sim = Diversity.similarity(SessionMemory.vibeFeatures(c.artist, c.tags, c.cluster, c.relatedToArtists), profile.centroid)
+            if (sim > 0.0) score = maxOf(score, (0.80 * sim).coerceAtMost(0.80))
+        }
+        return score.coerceIn(0.0, 1.0)
+    }
+
+    /** Gate candidate pool strictly to tracks aligned with the active playlist (with graceful fallback only if local pool is tiny). */
+    private fun filterForBucketAlignment(cands: List<Candidate>, profile: BucketProfile): List<Candidate> {
+        if (!profile.hasPositives || cands.isEmpty()) return cands
+        val scored = cands.map { it to playlistAlignment(it, profile) }
+        val strict = scored.filter { it.second >= 0.15 }.map { it.first }
+        if (strict.size >= 8) return strict
+        val loose = scored.filter { it.second >= 0.05 }.map { it.first }
+        if (loose.isNotEmpty()) return loose
+        return cands
+    }
+
+    /**
+     * Build a scope-specific [Affinity.Model] plus an optional centroid vibe vector:
+     *  - Global: all personal ratings + seeds (holistic)
+     *  - Bucket (Friends or custom playlist): isolated & strongly biased to THAT bucket's training data
+     *  - SocialFriend: anchored on a friend's shared tracks (pure or 50/50 blended with self)
+     */
+    private fun buildModelForScope(
+        scope: FeedScope,
+        pool: List<Candidate>,
+        artistDislikes: Map<String, Double>,
+    ): ScopeModel {
+        when (scope) {
+            is FeedScope.Global -> return ScopeModel(buildModel(pool, artistDislikes), emptyMap())
+            is FeedScope.Bucket -> {
+                ensureBuiltInBuckets()
+                val activeMap = activeBucketEntries(scope.bucketId)
+                val judgments = activeMap.values.filter { it.rating != "removed" }.map { e ->
+                    val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { store.candidateByKey(e.key)?.tags ?: emptyList() }
+                    val cl = Clusters.assign(tags, e.artist, e.title)
+                    Affinity.Judgment(e.key, e.rating, Affinity.features(e.artist, tags, cl, null))
+                }
+                if (judgments.isEmpty()) {
+                    // Empty newly-created playlist: gracefully fall back to global model until user adds 1+ tracks
+                    return ScopeModel(buildModel(pool, artistDislikes), emptyMap())
+                }
+                val bucketArtists = LinkedHashMap<String, Int>()
+                val positiveArtistKeys = HashSet<String>()
+                val positiveRawTags = HashSet<String>()
+                val positiveClusters = HashSet<String>()
+                val centroid = LinkedHashMap<String, Double>()
+                val bucketDislikes = HashMap<String, Double>()
+                var positiveCount = 0
+
+                for (e in activeMap.values) {
+                    if (e.rating == "removed") continue
+                    val ak = Affinity.artistKey(e.artist)
+                    if (e.rating == "dislike" && ak.isNotEmpty()) {
+                        bucketDislikes["artist:$ak"] = minOf(bucketDislikes["artist:$ak"] ?: 0.0, -0.6)
+                        continue
+                    }
+                    if (e.rating != "love" && e.rating != "like") continue
+                    positiveCount++
+                    val mult = if (e.rating == "love") 2 else 1
+                    if (Sanitize.isPlausibleArtist(e.artist)) {
+                        bucketArtists[e.artist] = (bucketArtists[e.artist] ?: 0) + mult
+                    }
+                    if (ak.isNotEmpty()) positiveArtistKeys += ak
+                    val cand = store.candidateByKey(e.key)
+                    val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { cand?.tags ?: emptyList() }
+                    val cl = Clusters.assign(tags, e.artist, e.title)
+                    if (cl.isNotEmpty() && cl != "other") {
+                        positiveClusters += Py.casefold(cl)
+                        positiveRawTags += Py.casefold(cl)
+                    }
+                    tags.forEach { t -> Py.casefold(t).trim().takeIf { it.isNotEmpty() }?.let { positiveRawTags += it } }
+                    val fv = SessionMemory.vibeFeatures(e.artist, tags, cl, cand?.relatedToArtists ?: emptyList())
+                    val w = if (e.rating == "love") 1.0 else 0.65
+                    fv.forEach { (k, v) -> centroid[k] = maxOf(centroid[k] ?: 0.0, v * w) }
+                }
+
+                // Expand positive tags via GenreTaxonomy so subgenres/parent genres align seamlessly
+                val expandedTags = if (positiveRawTags.isNotEmpty()) {
+                    positiveRawTags + GenreTaxonomy.expandedMatchSet(positiveRawTags)
+                } else emptySet()
+                val profile = BucketProfile(
+                    artists = positiveArtistKeys,
+                    tags = expandedTags,
+                    clusters = positiveClusters,
+                    centroid = centroid,
+                    hasPositives = positiveCount > 0,
+                )
+                val mergedDislikes = HashMap<String, Double>().apply {
+                    artistDislikes.forEach { (k, v) -> put(k, v * 0.25) }
+                    bucketDislikes.forEach { (k, v) -> put(k, minOf(get(k) ?: 0.0, v)) }
+                }
+                val m = Affinity.Model(
+                    stats = Affinity.stats(judgments),
+                    profile = Affinity.seedProfile(bucketArtists, judgments),
+                    idf = Affinity.idf(pool),
+                    ratingsCount = judgments.size,
+                    knownArtists = Affinity.knownArtistsFromSeeds(bucketArtists),
+                    artistDislikes = mergedDislikes,
+                    discoveryBias = discoveryBias,
+                    bucketMode = positiveCount > 0,
+                    tagKappa = 1.5,
+                    artistKappa = 1.0,
+                )
+                return ScopeModel(m, centroid, profile)
+            }
+            is FeedScope.SocialFriend -> {
+                val peerBuckets = store.buckets(includeArchived = false).filter { it.ownerId == scope.peerId }
+                val peerEntries = LinkedHashMap<String, BucketEntryRow>()
+                for (b in peerBuckets) {
+                    for ((k, e) in activeBucketEntries(b.id)) {
+                        if (e.rating == "love" || e.rating == "like") {
+                            val prev = peerEntries[k]
+                            if (prev == null || (e.rating == "love" && prev.rating != "love")) peerEntries[k] = e
+                        }
+                    }
+                }
+                if (peerEntries.isEmpty()) return ScopeModel(buildModel(pool, artistDislikes), emptyMap())
+                val peerJudgments = peerEntries.values.map { e ->
+                    val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { store.candidateByKey(e.key)?.tags ?: emptyList() }
+                    Affinity.Judgment(e.key, e.rating, Affinity.features(e.artist, tags, Clusters.assign(tags, e.artist, e.title), null))
+                }
+                val peerArtists = LinkedHashMap<String, Int>()
+                val centroid = LinkedHashMap<String, Double>()
+                for (e in peerEntries.values) {
+                    if (Sanitize.isPlausibleArtist(e.artist)) {
+                        peerArtists[e.artist] = (peerArtists[e.artist] ?: 0) + (if (e.rating == "love") 2 else 1)
+                    }
+                    val tags = SocialProfile.parseTagsJson(e.tagsJson)
+                    SessionMemory.vibeFeatures(e.artist, tags, Clusters.assign(tags, e.artist, e.title))
+                        .forEach { (k, v) -> centroid[k] = maxOf(centroid[k] ?: 0.0, v * 0.8) }
+                }
+                if (!scope.blendWithSelf) {
+                    val m = Affinity.Model(
+                        stats = Affinity.stats(peerJudgments),
+                        profile = Affinity.seedProfile(peerArtists, peerJudgments),
+                        idf = Affinity.idf(pool),
+                        ratingsCount = peerJudgments.size,
+                        knownArtists = Affinity.knownArtistsFromSeeds(peerArtists),
+                        artistDislikes = artistDislikes.mapValues { it.value * 0.5 },
+                        discoveryBias = discoveryBias,
+                    )
+                    return ScopeModel(m, centroid)
+                }
+                // 50/50 Blend: Me + Friend
+                val selfActive = personalJudgments()
+                val selfProf = Affinity.seedProfile(store.seedArtistCounts(), selfActive)
+                val peerProf = Affinity.seedProfile(peerArtists, peerJudgments)
+                val blendedProf = LinkedHashMap<String, Double>()
+                for (k in selfProf.keys + peerProf.keys) {
+                    blendedProf[k] = 0.5 * (selfProf[k] ?: 0.0) + 0.5 * (peerProf[k] ?: 0.0)
+                }
+                val blendedJudgments = selfActive + peerJudgments
+                val m = Affinity.Model(
+                    stats = Affinity.stats(blendedJudgments),
+                    profile = blendedProf,
+                    idf = Affinity.idf(pool),
+                    ratingsCount = blendedJudgments.size,
+                    knownArtists = Affinity.knownArtistsFromSeeds(store.seedArtistCounts()) + Affinity.knownArtistsFromSeeds(peerArtists),
+                    artistDislikes = artistDislikes,
+                    discoveryBias = discoveryBias,
+                )
+                return ScopeModel(m, centroid)
+            }
+        }
+    }
+
+    // ================= Taste Buckets (Playlists, Friends & Social) =================
+
+    @Synchronized
+    fun ensureBuiltInBuckets() {
+        if (store.getBucket(FRIENDS_BUCKET_ID) == null) {
+            val now = clock()
+            store.putBucket(
+                BucketRow(
+                    id = FRIENDS_BUCKET_ID, name = "Friends", kind = "friends",
+                    ownerId = "self", emoji = "👥", visibility = "friends",
+                    createdAt = 1.0, updatedAt = now,
+                ),
+            )
+        }
+        if (store.meta("friends_bucket_migrated_v1") == null) {
+            val existing = activeBucketEntries(FRIENDS_BUCKET_ID)
+            for (f in store.feedbackRows("profile_judgment")) {
+                val obj = runCatching { Json.parseToJsonElement(f.detail) as? JsonObject }.getOrNull() ?: continue
+                if (JsonCodec.str(obj, "profile") != "personal_friends_context") continue
+                val rating = JsonCodec.str(obj, "rating")
+                if (rating !in setOf("love", "like", "meh", "dislike")) continue
+                if (existing[f.key]?.rating == rating) continue
+                val feats = (obj["features"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+                val tags = feats.filter { it.startsWith("tag:") }.map { it.removePrefix("tag:") }
+                store.addBucketEntry(
+                    BucketEntryRow(
+                        bucketId = FRIENDS_BUCKET_ID, key = f.key, artist = f.artist, title = f.title,
+                        rating = rating, tagsJson = JsonArray(tags.map { JsonPrimitive(it) }).toString(),
+                        createdAt = f.createdAt,
+                    ),
+                )
+            }
+            store.setMeta("friends_bucket_migrated_v1", "1")
+        }
+    }
+
+    private fun activeBucketEntries(bucketId: String): LinkedHashMap<String, BucketEntryRow> {
+        val latest = LinkedHashMap<String, BucketEntryRow>()
+        for (e in store.bucketEntries(bucketId)) latest[e.key] = e
+        return latest
+    }
+
+    @Synchronized
+    fun listBuckets(includeSocial: Boolean = false): List<BucketSummary> {
+        ensureBuiltInBuckets()
+        val buckets = store.buckets(includeArchived = false)
+            .filter { includeSocial || it.ownerId == "self" }
+        return buckets.map { b ->
+            val pos = activeBucketEntries(b.id).values.filter { it.rating == "love" || it.rating == "like" }
+            BucketSummary(b, pos.size, pos.count { it.rating == "love" })
+        }
+    }
+
+    @Synchronized
+    fun createPlaylist(name: String, emoji: String = "🎵"): BucketRow {
+        ensureBuiltInBuckets()
+        val clean = name.trim().ifEmpty { "My Vibe" }
+        val now = clock()
+        val id = "pl_" + java.util.UUID.randomUUID().toString().replace("-", "").take(10)
+        val row = BucketRow(id = id, name = clean, kind = "playlist", ownerId = "self", emoji = emoji.ifBlank { "🎵" }, createdAt = now, updatedAt = now)
+        store.putBucket(row)
+        return row
+    }
+
+    @Synchronized
+    fun renamePlaylist(bucketId: String, newName: String, emoji: String? = null) {
+        val prev = store.getBucket(bucketId) ?: return
+        val clean = newName.trim().ifEmpty { prev.name }
+        store.putBucket(prev.copy(name = clean, emoji = emoji ?: prev.emoji, updatedAt = clock()))
+    }
+
+    @Synchronized
+    fun linkBucketYouTubePlaylist(bucketId: String, ytPlaylistId: String) {
+        val prev = store.getBucket(bucketId) ?: return
+        store.putBucket(prev.copy(ytPlaylistId = ytPlaylistId.trim(), updatedAt = clock()))
+    }
+
+    @Synchronized
+    fun deletePlaylist(bucketId: String) {
+        if (bucketId == FRIENDS_BUCKET_ID) return
+        val prev = store.getBucket(bucketId) ?: return
+        store.putBucket(prev.copy(archived = true, updatedAt = clock()))
+        if ((activeScope as? FeedScope.Bucket)?.bucketId == bucketId) activeScope = FeedScope.Global
+    }
+
+    @Synchronized
+    fun bucketsContainingTrack(key: String): Map<String, String> {
+        ensureBuiltInBuckets()
+        val selfIds = store.buckets(includeArchived = false).filter { it.ownerId == "self" }.map { it.id }.toSet()
+        val latest = LinkedHashMap<String, String>()
+        for (e in store.allBucketEntries(50_000)) {
+            if (e.key == key && e.bucketId in selfIds) latest[e.bucketId] = e.rating
+        }
+        return latest.filterValues { it == "love" || it == "like" }
+    }
+
+    @Synchronized
+    fun bucketTracks(bucketId: String): List<BucketTrack> {
+        ensureBuiltInBuckets()
+        return activeBucketEntries(bucketId).values
+            .filter { it.rating == "love" || it.rating == "like" }
+            .sortedWith(compareByDescending<BucketEntryRow> { if (it.rating == "love") 2 else 1 }.thenByDescending { it.createdAt })
+            .map { e ->
+                val cand = store.candidateByKey(e.key)
+                val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { cand?.tags ?: emptyList() }
+                val res = resolver.resolve(e.artist, e.title, e.videoId.ifEmpty { cand?.let { candVideoId(it) } ?: "" }, allowNetworkLookup = false)
+                val vid = if (res.ok && res.videoId.length == 11) res.videoId else e.videoId.takeIf { it.length == 11 } ?: ""
+                val search = YouTubeIds.searchUrl(e.artist, e.title)
+                val rec = Recommendation(
+                    artist = e.artist, title = e.title, lane = "proven",
+                    cluster = Clusters.assign(tags, e.artist, e.title), tags = tags,
+                    ytmUrl = if (vid.isNotEmpty()) YouTubeIds.watchUrl(vid) else search,
+                    ytmSearchUrl = search, ytmIntent = YouTubeIds.intentUri(e.artist, e.title, vid),
+                    ytmHandoff = if (vid.isNotEmpty()) "watch" else "search_fallback",
+                    videoId = vid, resolveSource = res.source,
+                    album = e.album.ifEmpty { cand?.album ?: "" },
+                    releaseDate = e.releaseDate.ifEmpty { cand?.releaseDate ?: "" },
+                    artworkUrl = e.artworkUrl.ifEmpty { cand?.externalIds?.get("artwork_url") ?: "" },
+                    previewUrl = e.previewUrl.ifEmpty { cand?.previewUrl ?: "" },
+                    deezerTrackId = cand?.externalIds?.get("deezer_track") ?: "",
+                    relatedToArtists = cand?.relatedToArtists ?: emptyList(),
+                )
+                BucketTrack(e.rating, e.createdAt, rec)
+            }
+    }
+
+    /** Toggle or set a single track's membership in a playlist/bucket without advancing cards (for Library / Save & Stay). */
+    @Synchronized
+    fun setTrackBucket(rec: Recommendation, bucketId: String, rating: String) {
+        ensureBuiltInBuckets()
+        val key = normalizeKey(rec.artist, rec.title)
+        val now = clock()
+        val tagsJson = JsonArray(rec.tags.map { JsonPrimitive(it) }).toString()
+        store.tx {
+            store.addBucketEntry(
+                BucketEntryRow(
+                    bucketId = bucketId, key = key, artist = rec.artist, title = rec.title,
+                    rating = rating, tagsJson = tagsJson, videoId = rec.videoId,
+                    artworkUrl = rec.artworkUrl, previewUrl = rec.previewUrl,
+                    album = rec.album, releaseDate = rec.releaseDate, createdAt = now,
+                ),
+            )
+            if (bucketId == FRIENDS_BUCKET_ID && rating in setOf("love", "like", "meh", "dislike", "removed")) {
+                val detail = buildJsonObject {
+                    put("profile", "personal_friends_context"); put("rating", rating)
+                    put("features", JsonArray(Affinity.features(rec.artist, rec.tags, rec.cluster, null).map { JsonPrimitive(it) }))
+                }
+                store.addFeedback(key, "profile_judgment", rec.artist, rec.title, detail.toString(), rec.lane, now)
+            }
+        }
+        // Always rebuild & drop stale cached session vibe for that bucket when modified
+        if (rating == "removed") {
+            val scopeKey = FeedScope.Bucket(bucketId).key()
+            val ak = Affinity.artistKey(rec.artist)
+            if (ak.isNotEmpty()) {
+                val filterOut: (List<SessionMemory.VibeEvent>) -> List<SessionMemory.VibeEvent> = { evs ->
+                    evs.filterNot { ("artist:$ak") in it.features }
+                }
+                vibeByScope[scopeKey]?.let { vibeByScope[scopeKey] = filterOut(it) }
+                if (activeScope.key() == scopeKey) session.restoreVibe(filterOut(session.snapshotVibe()))
+            }
+        }
+        builtFor = null
+        invalidatePrefetch("bucket updated: $bucketId ($rating)")
+    }
+
+    /**
+     * Remove a track from [bucketId], purging its training influence on that playlist's algorithm,
+     * and return its previous active rating (e.g. "love" or "like") so Undo can restore it cleanly.
+     */
+    @Synchronized
+    fun removeTrackFromBucket(rec: Recommendation, bucketId: String): String? {
+        ensureBuiltInBuckets()
+        val key = normalizeKey(rec.artist, rec.title)
+        val prev = activeBucketEntries(bucketId)[key]?.rating?.takeIf { it != "removed" }
+        setTrackBucket(rec, bucketId, "removed")
+        return prev
+    }
+
+    /** Restore a previously removed track back into [bucketId] with its exact prior rating & training weight. */
+    @Synchronized
+    fun restoreTrackToBucket(rec: Recommendation, bucketId: String, previousRating: String) {
+        val rating = previousRating.takeIf { it in setOf("love", "like", "meh", "dislike") } ?: "like"
+        setTrackBucket(rec, bucketId, rating)
+    }
+
+    /**
+     * Atomically record an optional personal global rating AND 1+ Taste Bucket ratings (e.g. Me + Friends,
+     * Friends Only, or multi-playlist quick-bucketing) with ONE single UndoEntry that reverses everything cleanly!
+     */
+    @Synchronized
+    fun rateAndBucket(
+        shown: Recommendation,
+        personalRating: String?,
+        bucketRatings: Map<String, String>,
+    ): Int {
+        ensureBuiltInBuckets()
+        val key = normalizeKey(shown.artist, shown.title)
+        val cl = shown.cluster.ifEmpty { Clusters.assign(shown.tags, shown.artist, shown.title) }
+        val lane = shown.lane.ifEmpty { "proven" }
+        val now = clock()
+        val artistCf = Py.casefold(shown.artist).trim()
+        val sessionBefore = session.blockedPatterns[artistCf]?.toSet()
+        val vibeBefore = session.snapshotVibe()
+        val tagsJson = JsonArray(shown.tags.map { JsonPrimitive(it) }).toString()
+
+        var ratingId: Long? = null
+        var weightSnap: List<Pair<Pair<String, String>, WeightRow?>> = emptyList()
+        var tagSnap: List<Pair<Pair<String, String>, TagRow?>> = emptyList()
+        val bucketEntryIds = ArrayList<Long>()
+        val secondaryFeedbackIds = ArrayList<Long>()
+
+        val cand = store.candidateByKey(key)
+        val effTags = shown.tags.ifEmpty { cand?.tags ?: emptyList() }
+        val effLabel = cand?.externalIds?.get("label")
+        if (store.meta("feat:$key") == null || effTags.isNotEmpty()) {
+            store.setMeta("feat:$key", Affinity.features(shown.artist, effTags, cl, effLabel).joinToString("\u0001"))
+        }
+
+        val features = if (personalRating != null && personalRating != "not_now") featuresFor(key, lane) else emptyMap()
+        if (personalRating != null && personalRating != "not_now") {
+            require(personalRating in Learning.RATINGS) { "invalid rating $personalRating" }
+            learning.ensurePriors()
+            weightSnap = (learning.affectedKeys(features, personalRating, lane, cl) + learning.artistAffinityKeys(shown.artist, personalRating))
+                .distinct().map { it to store.getWeight(it.first, it.second) }
+            tagSnap = listOfNotNull(vocab.rowKey(shown.artist, "artist")).map { it to store.getTag(it.first, it.second) }
+            if (personalRating == "meh" || personalRating == "skip" || personalRating == "dislike") {
+                session.recordNegative(shown.artist, shown.title, personalRating)
+            }
+            session.recordVibe(shown.artist, shown.tags, cl, personalRating, shown.relatedToArtists)
+        } else {
+            // Playlist/Friends-only judgment still marks track served in session and nudges session vibe
+            session.recordServed(shown.artist, shown.title)
+            bucketRatings.values.firstOrNull()?.let { r ->
+                session.recordVibe(shown.artist, shown.tags, cl, r, shown.relatedToArtists)
+            }
+        }
+
+        store.tx {
+            if (personalRating != null && personalRating != "not_now") {
+                val conf = shown.confidence.takeIf { it > 0.0 } ?: store.lastLog(key)?.confidence
+                ratingId = store.addRating(RatingRow(shown.artist, shown.title, key, personalRating, lane, cl, conf, now))
+                learning.updateFromRating(features, personalRating, lane, cl)
+                learning.updateArtistAffinity(shown.artist, personalRating)
+                vocab.observe(shown.artist, "artist")
+            }
+            for ((bid, bRating) in bucketRatings) {
+                if (bRating.isBlank()) continue
+                bucketEntryIds += store.addBucketEntry(
+                    BucketEntryRow(
+                        bucketId = bid, key = key, artist = shown.artist, title = shown.title,
+                        rating = bRating, tagsJson = tagsJson, videoId = shown.videoId,
+                        artworkUrl = shown.artworkUrl, previewUrl = shown.previewUrl,
+                        album = shown.album, releaseDate = shown.releaseDate, createdAt = now,
+                    ),
+                )
+                if (bid == FRIENDS_BUCKET_ID && bRating in setOf("love", "like", "meh", "dislike")) {
+                    val detail = buildJsonObject {
+                        put("profile", "personal_friends_context"); put("rating", bRating)
+                        put("features", JsonArray(Affinity.features(shown.artist, shown.tags, cl, null).map { JsonPrimitive(it) }))
+                    }
+                    secondaryFeedbackIds += store.addFeedback(key, "profile_judgment", shown.artist, shown.title, detail.toString(), lane, now)
+                }
+            }
+        }
+        builtFor = null
+        invalidatePrefetch("rateAndBucket")
+        pushUndo(
+            UndoEntry(
+                kind = personalRating ?: "bucket",
+                rec = shown,
+                ratingId = ratingId,
+                feedbackId = null,
+                weights = weightSnap,
+                tags = tagSnap,
+                artistCf = artistCf,
+                sessionPatterns = sessionBefore,
+                vibeSnapshot = vibeBefore,
+                bucketEntryIds = bucketEntryIds,
+                secondaryFeedbackIds = secondaryFeedbackIds,
+            ),
+        )
+        return undoDepth()
+    }
+
+    /**
+     * Asymmetric scope-aware rating:
+     *  - In Global / SocialFriend: normal personal rating.
+     *  - In a Bucket (Friends / custom vibe playlist):
+     *      - Positive (love/like) adds to the playlist AND teaches Global taste!
+     *      - Negative (meh/dislike) rejects it ONLY for this playlist's vibe (leaves Global solo taste intact!).
+     */
+    @Synchronized
+    fun rateInActiveScope(shown: Recommendation, rating: String): Int {
+        val scope = activeScope
+        if (scope is FeedScope.Bucket && rating != "skip" && rating != "not_now") {
+            return if (rating == "love" || rating == "like") {
+                rateAndBucket(shown, personalRating = rating, bucketRatings = mapOf(scope.bucketId to rating))
+            } else {
+                rateAndBucket(shown, personalRating = null, bucketRatings = mapOf(scope.bucketId to rating))
+            }
+        }
+        if (rating == "not_now") notNow(shown.artist, shown.title, shown.lane, shown = shown)
+        else rate(shown.artist, shown.title, rating, shown.lane, shown.cluster, shown.confidence, shown = shown)
+        return undoDepth()
+    }
+
+    /** Fast atomically-prefetched rate for active scope or explicit Me+Friends / multi-bucket actions. */
+    @Synchronized
+    fun rateAndBucketWithPrefetch(
+        shown: Recommendation,
+        personalRating: String?,
+        bucketRatings: Map<String, String>,
+        p: Prefetched,
+        lane: String = "auto",
+        enabledGenres: List<String>? = null,
+    ): Pair<Int, Shown> {
+        val depth = rateAndBucket(shown, personalRating, bucketRatings)
+        return depth to showPrefetched(p, lane, enabledGenres)
+    }
+
+    // ---- Social Peers & Portable Profile Sharing ----
+
+    @Synchronized
+    fun socialPeers(): List<SocialPeerRow> = store.socialPeers()
+
+    @Synchronized
+    fun socialPeerBuckets(peerId: String): List<BucketSummary> =
+        store.buckets(includeArchived = false).filter { it.ownerId == peerId }.map { b ->
+            val pos = activeBucketEntries(b.id).values.filter { it.rating == "love" || it.rating == "like" }
+            BucketSummary(b, pos.size, pos.count { it.rating == "love" })
+        }
+
+    @Synchronized
+    fun deleteSocialPeer(peerId: String) {
+        store.buckets(includeArchived = true).filter { it.ownerId == peerId }.forEach { store.deleteBucket(it.id) }
+        store.deleteSocialPeer(peerId)
+        if ((activeScope as? FeedScope.SocialFriend)?.peerId == peerId) activeScope = FeedScope.Global
+    }
+
+    @Synchronized
+    fun exportShareableProfile(displayName: String, bucketIds: List<String>? = null, includeGlobalLikes: Boolean = true): String {
+        ensureBuiltInBuckets()
+        return SocialProfile.export(store, displayName, bucketIds, includeGlobalLikes, clock())
+    }
+
+    @Synchronized
+    fun importSocialProfile(jsonText: String): SocialProfile.ImportSummary {
+        val sum = SocialProfile.import(store, jsonText, clock())
+        builtFor = null
+        invalidatePrefetch("social profile imported")
+        return sum
+    }
+
+    // ---- Categorized Genre Counts & On-Demand Genre / Bucket Refill ----
+
+    @Synchronized
+    fun genreMatchCounts(): Map<String, Int> {
+        val blocked = store.blockedKeys()
+        val blockedVids = store.blockedVideoIds()
+        val ready = (store.candidates("proven") + store.candidates("fresh"))
+            .filter { !Originality.isBlocked(it, blocked, blockedVids) }
+            .map { CandidateQuality.stampClusterTags(it); CandidateQuality.tagSet(it) }
+        val counts = LinkedHashMap<String, Int>()
+        for (g in GenreTaxonomy.ALL_GENRES) {
+            val exp = GenreTaxonomy.expandedMatchSet(listOf(g))
+            counts[g] = ready.count { ts -> ts.any { it in exp } }
+        }
+        return counts
+    }
+
+    fun refillForGenres(genres: Collection<String>, maxNew: Int = 36): Refill.Report {
+        val rep = refiller.refillForGenres(genres, lastfmApiKey.trim(), maxNew)
+        if (rep.added() > 0) synchronized(this) { builtFor = null; invalidatePrefetch("genre refill") }
+        return rep
+    }
+
+    fun refillForBucket(bucketId: String, maxNew: Int = 40): Refill.Report {
+        val (tracks, topTags) = synchronized(this) {
+            val pos = activeBucketEntries(bucketId).values.filter { it.rating == "love" || it.rating == "like" }
+            val tagCounts = HashMap<String, Int>()
+            for (e in pos) {
+                val mult = if (e.rating == "love") 2 else 1
+                val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { store.candidateByKey(e.key)?.tags ?: emptyList() }
+                for (t in tags) {
+                    val norm = Py.casefold(t).trim()
+                    if (norm.isNotEmpty() && norm != "other") tagCounts[norm] = (tagCounts[norm] ?: 0) + mult
+                }
+            }
+            val sortedTags = tagCounts.entries.sortedByDescending { it.value }.map { it.key }.take(5)
+            pos.map { it.artist to it.title } to sortedTags
+        }
+        if (tracks.isEmpty()) return Refill.Report(emptyMap(), listOf("bucket empty"))
+        val rep = refiller.refillForBucket(lastfmApiKey.trim(), tracks, maxNew, bucketTags = topTags)
+        if (rep.added() > 0) synchronized(this) { builtFor = null; invalidatePrefetch("bucket refill") }
+        return rep
+    }
+
+    // ---- Editable Skip List & YouTube Liked Songs Importer ----
+
+    @Synchronized
+    fun skipList(): List<String> =
+        (YouTubeLikedClassifier.DEFAULT_SKIP_ARTISTS + SeedImporter.skipList(store))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { Py.casefold(it) }
+
+    @Synchronized
+    fun addToSkipList(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val next = (skipList() + clean).distinctBy { Py.casefold(it) }
+        store.setMeta("skip_list", JsonArray(next.map { JsonPrimitive(it) }).toString())
+    }
+
+    @Synchronized
+    fun removeFromSkipList(name: String) {
+        val cf = Py.casefold(name.trim())
+        val next = SeedImporter.skipList(store).filterNot { Py.casefold(it.trim()) == cf }
+        store.setMeta("skip_list", JsonArray(next.map { JsonPrimitive(it) }).toString())
+    }
+
+    data class ImportLikedSummary(
+        val imported: Int,
+        val alreadyLoved: Int,
+        val skipped: Int,
+    ) {
+        override fun toString(): String = buildString {
+            append("Imported $imported Loved song(s)")
+            if (alreadyLoved > 0) append(" · $alreadyLoved already Loved")
+            if (skipped > 0) append(" · $skipped skipped")
+        }
+    }
+
+    /**
+     * Batch-import verified YouTube Liked songs as full "love" ratings + seeds + resolved video IDs.
+     * Idempotent: already-Loved songs are skipped without double-counting.
+     */
+    @Synchronized
+    fun importLikedSongsAsLoved(items: List<YouTubeLikedClassifier.ClassifiedVideo>): ImportLikedSummary {
+        val latestRatings = LinkedHashMap<String, RatingRow>()
+        for (r in store.ratings(100_000)) {
+            if (r.key !in latestRatings) latestRatings[r.key] = r
+        }
+        var imported = 0
+        var alreadyLoved = 0
+        var skipped = 0
+        var ts = clock()
+        learning.ensurePriors()
+
+        store.tx {
+            for (item in items) {
+                val a = item.parsedArtist.trim()
+                val t = item.parsedTitle.trim()
+                if (a.isEmpty() || t.isEmpty() || a == "Unknown") {
+                    skipped++; continue
+                }
+                val key = normalizeKey(a, t)
+                val vid = YouTubeIds.extract(item.video.videoId) ?: ""
+                if (latestRatings[key]?.rating == "love") {
+                    // Still backfill exact video ID if missing
+                    if (vid.length == 11 && store.resolveCacheOk(key) == null) {
+                        store.putResolve(ResolveRow(key, a, t, vid, 1.0, t, "ok", "yt_liked_import", null, ts))
+                    }
+                    alreadyLoved++; continue
+                }
+                ts += 0.001
+                val cleanTags = Refill.cleanCrowdTags(item.video.tags, maxTags = 6)
+                val cl = Clusters.assign(cleanTags, a, t)
+                if (!store.hasSeedKey(key)) {
+                    store.putSeed(SeedRow(a, t, key, "yt_liked_import", vid, holdout = false))
+                }
+                store.putBlockedKey(key)
+                if (vid.length == 11) {
+                    store.putBlockedVideoId(vid)
+                    store.putResolve(ResolveRow(key, a, t, vid, 1.0, t, "ok", "yt_liked_import", null, ts))
+                }
+                if (store.meta("feat:$key") == null || cleanTags.isNotEmpty()) {
+                    store.setMeta("feat:$key", Affinity.features(a, cleanTags, cl, null).joinToString("\u0001"))
+                }
+                val row = RatingRow(a, t, key, "love", "proven", cl, 1.0, ts)
+                store.addRating(row)
+                latestRatings[key] = row
+                learning.updateFromRating(mapOf("artist_overlap" to 0.7), "love", "proven", cl)
+                learning.updateArtistAffinity(a, "love")
+                vocab.observe(a, "artist")
+                cleanTags.forEach { vocab.observe(it, "tag") }
+                imported++
+            }
+        }
+        if (imported > 0) {
+            builtFor = null
+            invalidatePrefetch("youtube liked songs imported ($imported)")
+        }
+        log("importLikedSongsAsLoved: imported=$imported alreadyLoved=$alreadyLoved skipped=$skipped")
+        return ImportLikedSummary(imported, alreadyLoved, skipped)
     }
 
     private fun funnel(
@@ -691,7 +1957,6 @@ class LocalEngine(
         "eligible" to served,
     )
 
-    /** Audit funnel of the last pool build (Debug screen / `/stats`). */
     @Synchronized
     fun funnelReport(): Map<String, Any> {
         ensurePool(dials = sessionDials)
@@ -700,22 +1965,23 @@ class LocalEngine(
             mapOf("refill_last" to (store.meta("refill_last") ?: ""), "queue" to queue.status())
     }
 
-    // ---- supply: on-device refill (Last.fm + MusicBrainz, one rate-limited queue) ----
+    // ---- supply: multi-source on-device refill ----
 
-    /**
-     * Pull new candidates for liked tracks/artists. Network runs on the caller's
-     * thread (call from a background dispatcher); nothing here touches Google.
-     */
-    fun refill(maxNew: Int = 80): Refill.Report {
-        val (tracks, artists) = synchronized(this) {
+    fun refill(maxNew: Int = 120, enableExtendedSources: Boolean = true): Refill.Report {
+        val (tracks, artists, seeds) = synchronized(this) {
             val active = personalJudgments().filter { Affinity.UTILITY[it.rating]?.let { u -> u > 0 } == true }
             val byKey = store.ratings(100_000).associateBy { it.key }
             val t = active.asReversed().mapNotNull { j -> byKey[j.key]?.let { it.artist to it.title } }.take(25)
+            val skip = SeedImporter.skipList(store)
             val a = (t.map { it.first } + store.seedArtistCounts().entries.sortedByDescending { it.value }.map { it.key })
-                .distinctBy { Affinity.artistKey(it) }.take(15)
-            t to a
+                .filter { Sanitize.isPlausibleArtist(it) && !TitleFilters.artistSkipped(it, skip) }
+                .distinctBy { Affinity.artistKey(it) }.take(40)
+            val s = store.allSeeds(2000)
+                .filter { Sanitize.isPlausibleArtist(it.artist) && !TitleFilters.artistSkipped(it.artist, skip) }
+                .map { it.artist to it.title }
+            Triple(t, a, s)
         }
-        val rep = refiller.run(lastfmApiKey.trim(), tracks, artists, maxNew)
+        val rep = refiller.run(lastfmApiKey.trim(), tracks, artists, maxNew, seeds, enableExtendedSources)
         synchronized(this) { builtFor = null }
         return rep
     }
@@ -727,58 +1993,132 @@ class LocalEngine(
     private fun listenerRef(kind: String): List<Double> =
         store.metaWithPrefix("lfm_listeners:$kind:").values.mapNotNull { it.toDoubleOrNull() }.sorted()
 
-    private fun broadAppealOf(artist: String, title: String, tags: List<String>, refT: List<Double>, refA: List<Double>): Double {
+    private fun catalogPopRef(): List<Double> =
+        (store.candidates("proven") + store.candidates("fresh")).mapNotNull { it.popularity }.sorted()
+
+    private fun broadAppealOf(
+        artist: String,
+        title: String,
+        tags: List<String>,
+        refT: List<Double>,
+        refA: List<Double>,
+        catalogPop: Double? = null,
+        refCatalog: List<Double> = emptyList(),
+    ): Double {
         val t = store.meta("lfm_listeners:track:${normalizeKey(artist, title)}")?.toDoubleOrNull()
         val a = store.meta("lfm_listeners:artist:${Affinity.artistKey(artist)}")?.toDoubleOrNull()
-        return BroadAppeal.appeal(t, a, tags, refT, refA)
+        if (t != null || a != null || refT.isNotEmpty() || refA.isNotEmpty()) {
+            return BroadAppeal.appeal(t, a, tags, refT, refA)
+        }
+        if (catalogPop != null && refCatalog.isNotEmpty()) {
+            val e = BroadAppeal.ecdf(refCatalog, catalogPop) ?: 0.5
+            val m = BroadAppeal.tagMainstream(tags) ?: 0.5
+            return 0.75 * e + 0.25 * m
+        }
+        return BroadAppeal.appeal(null, null, tags, refT, refA)
     }
 
     private fun profileJudgments(profile: String): List<Affinity.Judgment> {
         val rows = store.feedbackRows("profile_judgment").mapNotNull { r ->
-            val d = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(r.detail) as JsonObject }.getOrNull() ?: return@mapNotNull null
+            val d = runCatching { Json.parseToJsonElement(r.detail) as JsonObject }.getOrNull() ?: return@mapNotNull null
             if ((d["profile"] as? JsonPrimitive)?.content != profile) return@mapNotNull null
             val rating = (d["rating"] as? JsonPrimitive)?.content ?: return@mapNotNull null
             val feats = (d["features"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }
                 ?: Affinity.features(r.artist, emptyList(), "", null)
             Affinity.Judgment(r.key, rating, feats)
         }
-        return Affinity.activeJudgments(rows, if (profile == "audience:group") AUDIENCE_UTILITY else Affinity.UTILITY)
+        val baseUtil = if (profile == "audience:group") AUDIENCE_UTILITY else Affinity.UTILITY
+        val withTombstone = baseUtil + ("removed" to null)
+        return Affinity.activeJudgments(rows, withTombstone).filter { it.rating != "removed" }
     }
 
     /**
      * Friends playback queue: my Loved/Liked tracks (+ my YouTube likes at A=0.5)
-     * whose broad appeal B ≥ 0.70, ranked by A·B. No personal-model changes.
+     * whose broad appeal B ≥ [minB], ranked by A·B. When [useCatalogFallback] is true
+     * (Android UI), uses Deezer catalog popularity if Last.fm listener counts aren't loaded yet.
      */
     @Synchronized
-    fun friendsQueue(limit: Int = 30, minB: Double = BroadAppeal.MIN_B): List<FriendsCard> {
+    fun friendsQueue(
+        limit: Int = 30,
+        minB: Double = BroadAppeal.MIN_B,
+        useCatalogFallback: Boolean = false,
+    ): List<FriendsCard> {
+        ensureBuiltInBuckets()
         val refT = listenerRef("track")
         val refA = listenerRef("artist")
+        val refCat = if (useCatalogFallback && refT.isEmpty()) catalogPopRef() else emptyList()
+        val artistPopMax = if (refCat.isNotEmpty()) {
+            val m = HashMap<String, Double>()
+            for (c in store.candidates("proven") + store.candidates("fresh")) {
+                val p = c.popularity ?: continue
+                val ak = Affinity.artistKey(c.artist)
+                m[ak] = maxOf(m[ak] ?: 0.0, p)
+            }
+            m
+        } else emptyMap()
         val aud = Affinity.stats(profileJudgments("audience:group"), AUDIENCE_UTILITY)
         val seen = HashSet<String>()
-        val out = ArrayList<FriendsCard>()
+        val explicitOut = ArrayList<Pair<Int, FriendsCard>>()
+        val autoOut = ArrayList<FriendsCard>()
+
+        // 1. Explicitly tagged Friends songs (Friends Love / Friends Like) ALWAYS surface first, even if broadAppeal < minB!
+        for (e in activeBucketEntries(FRIENDS_BUCKET_ID).values) {
+            val tier = when (e.rating) { "love" -> 2; "like" -> 1; else -> continue }
+            if (!seen.add(e.key)) continue
+            val cand = store.candidateByKey(e.key)
+            val tags = SocialProfile.parseTagsJson(e.tagsJson).ifEmpty { cand?.tags ?: emptyList() }
+            val pop = if (useCatalogFallback) cand?.popularity ?: artistPopMax[Affinity.artistKey(e.artist)] else null
+            val b = broadAppealOf(e.artist, e.title, tags, refT, refA, pop, refCat)
+            val a = if (tier == 2) 1.0 else 0.75
+            val cl = Clusters.assign(tags, e.artist, e.title)
+            val card = friendsCard(
+                e.artist, e.title, cl, tags, a, b, aud, Affinity.features(e.artist, tags, cl, null),
+                videoId = e.videoId, cand = cand,
+            )
+            val labeled = card.copy(
+                rec = card.rec.copy(
+                    matchLabel = if (tier == 2) "Friends Love" else "Friends Like",
+                    why = "Picked for Friends (${e.rating}) · broad appeal ${"%.2f".format(b)}",
+                    artworkUrl = e.artworkUrl.ifEmpty { card.rec.artworkUrl },
+                    previewUrl = e.previewUrl.ifEmpty { card.rec.previewUrl },
+                ),
+            )
+            explicitOut += (tier to labeled)
+        }
+
+        // 2. Algorithmic broad-appeal solo Loves/Likes
         val byKey = store.ratings(100_000).associateBy { it.key }
         for (j in personalJudgments()) {
             val a = when (j.rating) { "love" -> 1.0; "like" -> 0.5; else -> continue }
             val r = byKey[j.key] ?: continue
-            seen += j.key
+            if (!seen.add(j.key)) continue
+            val cand = store.candidateByKey(j.key)
             val tags = j.features.filter { it.startsWith("tag:") }.map { it.removePrefix("tag:") }
-            val b = broadAppealOf(r.artist, r.title, tags, refT, refA)
-            if (b >= minB) out += friendsCard(r.artist, r.title, r.cluster, tags, a, b, aud, j.features)
+            val pop = if (useCatalogFallback) cand?.popularity ?: artistPopMax[Affinity.artistKey(r.artist)] else null
+            val b = broadAppealOf(r.artist, r.title, tags, refT, refA, pop, refCat)
+            if (b >= minB) autoOut += friendsCard(r.artist, r.title, r.cluster, tags, a, b, aud, j.features, cand = cand)
         }
         for (s in store.likedSeeds()) {
             if (s.holdout || !seen.add(s.key)) continue
-            val b = broadAppealOf(s.artist, s.title, emptyList(), refT, refA)
-            if (b >= minB) out += friendsCard(s.artist, s.title, "", emptyList(), 0.5, b, aud, Affinity.features(s.artist, emptyList(), "", null), s.videoId)
+            val pop = if (useCatalogFallback) artistPopMax[Affinity.artistKey(s.artist)] else null
+            val b = broadAppealOf(s.artist, s.title, emptyList(), refT, refA, pop, refCat)
+            if (b >= minB) autoOut += friendsCard(s.artist, s.title, "", emptyList(), 0.5, b, aud, Affinity.features(s.artist, emptyList(), "", null), s.videoId)
         }
-        return out.sortedByDescending { it.personal * it.broad }.take(limit)
+
+        val sortedExplicit = explicitOut
+            .sortedWith(compareByDescending<Pair<Int, FriendsCard>> { it.first }.thenByDescending { it.second.personal * it.second.broad + 0.3 * it.second.audience })
+            .map { it.second }
+        val sortedAuto = autoOut.sortedByDescending { it.personal * it.broad }
+        return (sortedExplicit + sortedAuto).take(limit)
     }
 
     private fun friendsCard(
         artist: String, title: String, cluster: String, tags: List<String>, a: Double, b: Double,
-        aud: Affinity.Stats, feats: List<String>, videoId: String = "",
+        aud: Affinity.Stats, feats: List<String>, videoId: String = "", cand: Candidate? = null,
     ): FriendsCard {
         val audScore = 0.6 * aud.family("tag", feats) + 0.4 * aud.family("artist", feats)
-        val vid = resolver.resolve(artist, title, videoId, allowNetworkLookup = false).let { if (it.ok && it.videoId.length == 11) it.videoId else "" }
+        val vid = resolver.resolve(artist, title, videoId.ifEmpty { cand?.let { candVideoId(it) } ?: "" }, allowNetworkLookup = false)
+            .let { if (it.ok && it.videoId.length == 11) it.videoId else "" }
         val search = YouTubeIds.searchUrl(artist, title)
         val rec = Recommendation(
             artist = artist, title = title, lane = "friends", confidence = a * b, cluster = cluster, tags = tags,
@@ -786,18 +2126,18 @@ class LocalEngine(
             ytmUrl = if (vid.isNotEmpty()) YouTubeIds.watchUrl(vid) else search, ytmSearchUrl = search,
             ytmIntent = YouTubeIds.intentUri(artist, title, vid), ytmHandoff = if (vid.isNotEmpty()) "watch" else "search_fallback",
             videoId = vid, matchLabel = "Crowd-pleaser", laneLabel = "friends", broadAppeal = b,
+            album = cand?.album ?: "", releaseDate = cand?.releaseDate ?: "",
+            artworkUrl = cand?.externalIds?.get("artwork_url") ?: "",
+            previewUrl = cand?.previewUrl ?: "", deezerTrackId = cand?.externalIds?.get("deezer_track") ?: "",
         )
         return FriendsCard(rec, a, b, audScore)
     }
 
-    /**
-     * Friends discovery/audition queue: unrated candidates ranked by
-     * 0.6·B + 0.4·(audience family + 1)/2 — the group profile, never the personal one.
-     */
     @Synchronized
     fun friendsAudition(limit: Int = 20): List<FriendsCard> {
         val refT = listenerRef("track")
         val refA = listenerRef("artist")
+        val refCat = if (refT.isEmpty()) catalogPopRef() else emptyList()
         val aud = Affinity.stats(profileJudgments("audience:group"), AUDIENCE_UTILITY)
         val rated = store.ratings(100_000).map { it.key }.toSet()
         val blocked = store.blockedKeys()
@@ -805,9 +2145,9 @@ class LocalEngine(
             .filter { it.key() !in rated && it.key() !in blocked }
             .map { c ->
                 val f = Affinity.features(c)
-                val b = broadAppealOf(c.artist, c.title, c.tags, refT, refA)
+                val b = broadAppealOf(c.artist, c.title, c.tags, refT, refA, c.popularity, refCat)
                 val audF = 0.6 * aud.family("tag", f) + 0.4 * aud.family("artist", f)
-                val card = friendsCard(c.artist, c.title, c.cluster, c.tags, 0.0, b, aud, f)
+                val card = friendsCard(c.artist, c.title, c.cluster, c.tags, 0.0, b, aud, f, cand = c)
                 card.copy(rec = card.rec.copy(lane = "audition", laneLabel = "audition", matchLabel = "Audition",
                     why = "Broad appeal ${"%.2f".format(b)} · group fit ${"%.2f".format(audF)}",
                     confidence = 0.6 * b + 0.4 * (audF + 1) / 2), audience = audF)
@@ -824,25 +2164,36 @@ class LocalEngine(
         }
         invalidatePrefetch("friends mode")
         val id = store.addFeedback(key, "profile_judgment", rec.artist, rec.title, detail.toString(), rec.lane, clock())
-        pushUndo(UndoEntry("profile", rec, null, id, emptyList(), emptyList(), "", null))
+        pushUndo(UndoEntry("profile", rec, null, id, emptyList(), emptyList(), "", null, session.snapshotVibe()))
         return id
     }
 
-    /** Group reaction (Liked / Didn't work / Mixed) → audience:group only. No personal transfer. */
     @Synchronized
     fun groupReact(rec: Recommendation, reaction: String): Long {
         require(reaction in BroadAppeal.REACTION_UTILITY) { "reaction must be liked|didnt_work|mixed" }
         return addProfileJudgment("audience:group", rec, "group_$reaction", reaction)
     }
 
-    /** My own reaction while in friends context → personal_friends_context only. */
     @Synchronized
     fun friendsContextRate(rec: Recommendation, rating: String): Long {
         require(rating in Affinity.UTILITY) { "rating must be love|like|meh|dislike|skip" }
-        return addProfileJudgment("personal_friends_context", rec, rating, null)
+        ensureBuiltInBuckets()
+        val fid = addProfileJudgment("personal_friends_context", rec, rating, null)
+        if (rating in setOf("love", "like", "meh", "dislike")) {
+            val key = normalizeKey(rec.artist, rec.title)
+            val tagsJson = JsonArray(rec.tags.map { JsonPrimitive(it) }).toString()
+            store.addBucketEntry(
+                BucketEntryRow(
+                    bucketId = FRIENDS_BUCKET_ID, key = key, artist = rec.artist, title = rec.title,
+                    rating = rating, tagsJson = tagsJson, videoId = rec.videoId,
+                    artworkUrl = rec.artworkUrl, previewUrl = rec.previewUrl,
+                    album = rec.album, releaseDate = rec.releaseDate, createdAt = clock(),
+                ),
+            )
+        }
+        return fid
     }
 
-    /** Explicit "also teach my personal recs": a normal (undoable) personal rating. */
     @Synchronized
     fun teachPersonal(rec: Recommendation, rating: String) {
         invalidatePrefetch("friends mode: teach personal")
@@ -862,10 +2213,25 @@ class LocalEngine(
         store.addFeedback("", "less_like", "", "", factor, lane, clock())
     }
 
+    /** Uses the candidate's actual source signals (saved at serve time or in candidate pool) instead of hardcoded defaults. */
     fun featuresFor(key: String, lane: String): Map<String, Double> {
         val f = LinkedHashMap<String, Double>()
-        f["artist_overlap"] = 0.5
-        if (lane == "fresh") { f["freshness"] = 1.0; f["deezer_fresh"] = 0.5 } else { f["deezer"] = 0.5; f["listenbrainz"] = 0.3 }
+        val realSignals = store.meta("sig:$key")?.let { raw ->
+            runCatching {
+                val o = Json.parseToJsonElement(raw).jsonObject
+                LinkedHashMap<String, Double>().apply {
+                    o.forEach { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.let { if (it > 0.0) put(k, it) } }
+                }
+            }.getOrNull()
+        } ?: store.candidateByKey(key)?.sourceSignals?.filterValues { it > 0.0 }
+
+        if (!realSignals.isNullOrEmpty()) {
+            f.putAll(realSignals)
+        } else {
+            f["artist_overlap"] = 0.5
+            if (lane == "fresh") { f["freshness"] = 1.0; f["deezer_fresh"] = 0.5 }
+            else { f["deezer"] = 0.5; f["listenbrainz"] = 0.3 }
+        }
         store.lastLog(key)?.metricsSnapshot?.takeIf { it.isNotEmpty() }?.let { snap ->
             runCatching {
                 Json.parseToJsonElement(snap).jsonObject.forEach { (name, m) ->
@@ -878,7 +2244,6 @@ class LocalEngine(
         return f
     }
 
-    /** `GET /dials` */
     @Synchronized
     fun dials(): DialState = DialState(
         lane = sessionDials.lane,
@@ -887,9 +2252,10 @@ class LocalEngine(
         presets = SeedImporter.presets(store).keys.toList(),
         availableGenres = vocab.availableGenreChips(),
         enabledGenres = sessionDials.enabledGenres?.sorted(),
+        discoveryBias = discoveryBias,
+        radioSeedLabel = radioSeed?.label ?: "",
     )
 
-    /** `POST /dials` (enabled_genres always explicit here: null = all chips on). */
     @Synchronized
     fun setDials(lane: String, preset: String = "", enabledGenres: List<String>?): DialState {
         var d = DialSet(lane = lane.ifEmpty { "auto" }, preset = preset)
@@ -900,12 +2266,10 @@ class LocalEngine(
         return dials()
     }
 
-    /** `POST /correct_video`: permanent "wrong song" override (applied after auto resolve). */
     @Synchronized
     fun correctVideo(artist: String, title: String, videoIdOrUrl: String): ResolveResult =
         resolver.recordCorrection(artist, title, videoIdOrUrl).also { invalidatePrefetch("video correction") }
 
-    /** Refit Platt calibration from rated predictions (CLI `calibrate` on the PC). */
     @Synchronized
     fun recalibrate(): Calibration.Calib {
         val pairs = store.ratings(100_000).mapNotNull { r -> r.predictedConfidence?.let { it to r.rating } }
@@ -915,14 +2279,14 @@ class LocalEngine(
         return c
     }
 
-    /** `GET /export` (same shape as the PC engine, plus a format marker). */
+    /** `GET /export` (full ratings export — no silent 500-row truncation). */
     @Synchronized
     fun exportJson(): String = buildJsonObject {
         put("format", "musicfinder-export")
         put("engine", "android-local ${EngineConfig.VERSION}")
         put("exported_at", clock())
         put("ratings", buildJsonArray {
-            store.ratings(500).forEach { r ->
+            store.ratings(100_000).forEach { r ->
                 add(buildJsonObject {
                     put("artist", r.artist); put("title", r.title); put("key", r.key); put("rating", r.rating)
                     put("lane", r.lane); put("cluster", r.cluster); put("predicted_confidence", r.predictedConfidence)
@@ -958,6 +2322,8 @@ class LocalEngine(
         "calibration" to store.latestCalibration()?.kind,
         "last_filter_stats" to lastFilterStats,
         "fresh_min_confidence" to freshMinConfidence,
+        "discovery_bias" to discoveryBias,
+        "radio_seed" to (radioSeed?.label ?: ""),
         "video_ids" to videoCoverage(),
         "session_id" to sessionId,
         "model_version" to modelVersion,
@@ -969,7 +2335,6 @@ class LocalEngine(
         "profiles" to profileSizes(),
     )
 
-    /** How many pool candidates open as an exact video right now (local data only). */
     fun videoCoverage(): Map<String, Int> {
         var ok = 0; var neg = 0; var total = 0
         for (lane in listOf("proven", "fresh")) for (c in store.candidates(lane)) {

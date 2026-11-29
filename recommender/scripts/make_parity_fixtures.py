@@ -241,7 +241,8 @@ def main() -> int:
     active = aff.active_judgments(jrows)
     st = aff.stats(active)
     pool_all = [cand_from(d) for d in pc + fc]
-    model = aff.Model(st, aff.seed_profile(seed_counts), aff.idf(pool_all), len(active))
+    known_a = aff.known_artists_from_seeds(seed_counts)
+    model = aff.Model(st, aff.seed_profile(seed_counts, active), aff.idf(pool_all), len(active), known_artists=known_a)
     p = [cand_from(d) for d in pc]
     f = [cand_from(d) for d in fc]
     p, _ = apply_candidate_quality_filters(p, session=None, enabled_genres=None)
@@ -253,7 +254,7 @@ def main() -> int:
     def aout(c):
         pt = aff.parts(model, c)
         return {"key": c.key(), "affinity": c.affinity, "selection": c.selection,
-                "seed": pt.seed, "tags": pt.tags, "artist": pt.artist, "label": pt.label,
+                "seed": pt.seed, "tags": pt.tags, "artist": pt.artist, "label": pt.label, "collab": pt.collab,
                 "label_text": aff.match_label(c.affinity, model.ratings_count, c.confidence, False)}
     history: list = []
     picks = []
@@ -262,11 +263,11 @@ def main() -> int:
         lane_ch = div.choose_lane("auto", cp, cf, history)
         if lane_ch is None:
             break
-        pk = div.pick(cf if lane_ch == "fresh" else cp, history, st)
+        pk = div.pick(cf if lane_ch == "fresh" else cp, history, st, known_a)
         k = pk.cand.key()
         cp = [c for c in cp if c.key() != k]
         cf = [c for c in cf if c.key() != k]
-        history.append(div.served(pk.cand))
+        history.append(div.served(pk.cand, known_a))
         picks.append({"key": k, "lane": lane_ch, "slot": pk.slot, "mmr_penalty": pk.mmr_penalty, "relaxed": pk.relaxed})
     out["batch2"] = {
         "seed_counts": seed_counts,
