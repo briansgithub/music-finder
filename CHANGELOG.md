@@ -1,3 +1,14 @@
+## 0.8.1 — 2026-12-01 (versionCode 9, engine 2.0.0, model affinity-2)
+### Added
+- **Automatic YouTube Music sync** (Settings → YouTube → *Auto-sync with YouTube Music*), official YouTube Data API v3 only:
+  - Loves (and optionally Likes) → YouTube Liked Music; Friends and each custom playlist → a linked private YouTube playlist, created on first sync if not linked.
+  - Runs in the background ~10 s after any rating / playlist change (debounced), when the network returns, and every 6 h (`YouTubeSyncWorker`); works from the notification quick-rate too. *Sync now* runs a pass in the foreground.
+  - Mirrors removals (un-rating, Undo, removing from a playlist) only for songs Music Finder itself added; songs already on YouTube, or added there by hand, are never touched. Songs removed on the YouTube side are not re-added.
+  - Duplicate-safe across devices via the synced `yt_pushed:*` ledger, checked against YouTube with cheap `videos.getRating` / `playlistItems.list` reads; writes stay under the 150/day cap and a big first sync continues the next day.
+### Changed
+- Replaces the Love-only "Auto-push new Loves" switch (its setting carries over).
+- Manual playlist export now marks songs already in a linked YouTube playlist as pre-existing, so auto-sync never removes them.
+
 ## 0.8.0 — 2026-11-27 (versionCode 8, engine 2.0.0, model affinity-2)
 ### Added
 - **Unified Taste Buckets (Custom Vibe Playlists, Per-Playlist Algorithms & Friends):**

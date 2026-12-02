@@ -109,7 +109,7 @@ object YouTubeExporter {
     fun writesRemainingToday(store: EngineStore, nowSec: Double = System.currentTimeMillis() / 1000.0): Int =
         maxOf(0, DAILY_WRITE_CAP - writesUsedToday(store, nowSec))
 
-    private fun recordWrite(store: EngineStore, nowSec: Double) {
+    fun recordWrite(store: EngineStore, nowSec: Double) {
         val k = dailyCounterKey(nowSec)
         store.setMeta(k, ((store.meta(k)?.toIntOrNull() ?: 0) + 1).toString())
     }
@@ -132,8 +132,8 @@ object YouTubeExporter {
                 continue
             }
             if (!seenVid.add(vid)) continue
-            val needLike = pushToLiked && store.meta(ledgerKeyLiked(vid)) == null
-            val needPl = !targetPlaylistId.isNullOrBlank() && store.meta(ledgerKeyPlaylist(targetPlaylistId, vid)) == null
+            val needLike = pushToLiked && !YouTubeAutoSync.isAdded(store.meta(ledgerKeyLiked(vid)))
+            val needPl = !targetPlaylistId.isNullOrBlank() && !YouTubeAutoSync.isAdded(store.meta(ledgerKeyPlaylist(targetPlaylistId, vid)))
             val isNewPlaylist = targetPlaylistId == "__NEW__"
             if (needLike || needPl || isNewPlaylist) {
                 ready += t.copy(videoId = vid)
@@ -221,7 +221,7 @@ object YouTubeExporter {
             .build()
         http.newCall(req).execute().use { res ->
             val body = res.body?.string().orEmpty()
-            if (!res.isSuccessful) error("YouTube playlists.insert HTTP ${res.code}: $body")
+            if (!res.isSuccessful) throw CreatePlaylistError(res.code, "YouTube playlists.insert HTTP ${res.code}: $body")
             val o = json.parseToJsonElement(body).jsonObject
             val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: error("Missing playlist id")
             return YtPlaylist(id, title, 0, privacy)
@@ -257,7 +257,7 @@ object YouTubeExporter {
     }
 
     /** Add one video to a YouTube playlist (50 quota units). Returns true on success. */
-    private fun insertPlaylistItem(token: String, playlistId: String, videoId: String): Int {
+    internal fun insertPlaylistItem(token: String, playlistId: String, videoId: String): Int {
         val payload = buildJsonObject {
             put("snippet", buildJsonObject {
                 put("playlistId", playlistId)
@@ -341,8 +341,8 @@ object YouTubeExporter {
         // Mark already-present remote items in local ledger so we never re-check/re-push them
         if (!playlistId.isNullOrBlank()) {
             for (vid in remoteExisting) {
-                if (store.meta(ledgerKeyPlaylist(playlistId, vid)) == null) {
-                    store.setMeta(ledgerKeyPlaylist(playlistId, vid), now.toLong().toString())
+                if (!YouTubeAutoSync.isAdded(store.meta(ledgerKeyPlaylist(playlistId, vid)))) {
+                    store.setMeta(ledgerKeyPlaylist(playlistId, vid), YouTubeAutoSync.MARK_PREEXISTING)
                 }
             }
         }
@@ -357,7 +357,7 @@ object YouTubeExporter {
             val vid = t.videoId
             onProgress(idx + 1, plan.readyToPush.size, "${t.artist} – ${t.title}")
 
-            if (pushToLiked && store.meta(ledgerKeyLiked(vid)) == null) {
+            if (pushToLiked && !YouTubeAutoSync.isAdded(store.meta(ledgerKeyLiked(vid)))) {
                 if (writesRemainingToday(store, now) <= 0) { quotaStopped = true; break }
                 val code = rateVideoLike(token, vid)
                 if (code in 200..299) {
@@ -369,15 +369,18 @@ object YouTubeExporter {
                 }
             }
 
-            if (!playlistId.isNullOrBlank() && store.meta(ledgerKeyPlaylist(playlistId, vid)) == null) {
+            if (!playlistId.isNullOrBlank() && !YouTubeAutoSync.isAdded(store.meta(ledgerKeyPlaylist(playlistId, vid)))) {
                 if (vid in remoteExisting) {
-                    store.setMeta(ledgerKeyPlaylist(playlistId, vid), now.toLong().toString())
+                    store.setMeta(ledgerKeyPlaylist(playlistId, vid), YouTubeAutoSync.MARK_PREEXISTING)
                     skippedExisting++
                 } else {
                     if (writesRemainingToday(store, now) <= 0) { quotaStopped = true; break }
                     val code = insertPlaylistItem(token, playlistId, vid)
                     if (code in 200..299 || code == 409) {
-                        store.setMeta(ledgerKeyPlaylist(playlistId, vid), now.toLong().toString())
+                        store.setMeta(
+                            ledgerKeyPlaylist(playlistId, vid),
+                            if (code == 409) YouTubeAutoSync.MARK_PREEXISTING else now.toLong().toString(),
+                        )
                         recordWrite(store, now)
                         if (code != 409) playlistAdded++ else skippedExisting++
                     } else if (code == 403 || code == 429) {
@@ -457,4 +460,72 @@ object YouTubeExporter {
         }
         return out
     }
+
+    /** Real [YouTubeAutoSync.Api] backed by the official YouTube Data API v3. */
+    class HttpApi(private val token: String) : YouTubeAutoSync.Api {
+        private fun req(url: String) = Request.Builder().url(url).header("Authorization", "Bearer $token")
+
+        override fun getRatings(videoIds: List<String>): Map<String, String> {
+            if (videoIds.isEmpty()) return emptyMap()
+            val ids = URLEncoder.encode(videoIds.take(50).joinToString(","), "UTF-8")
+            http.newCall(req("$YT_API/videos/getRating?id=$ids").get().build()).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) throw YouTubeAutoSync.HttpError(res.code, "videos.getRating HTTP ${res.code}: ${body.take(300)}")
+                val items = json.parseToJsonElement(body).jsonObject["items"] as? JsonArray ?: return emptyMap()
+                return items.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    val vid = (o["videoId"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                    vid to ((o["rating"] as? JsonPrimitive)?.contentOrNull ?: "none")
+                }.toMap()
+            }
+        }
+
+        override fun rate(videoId: String, rating: String): Int {
+            val url = "$YT_API/videos/rate?id=${URLEncoder.encode(videoId, "UTF-8")}&rating=$rating"
+            http.newCall(req(url).post(ByteArray(0).toRequestBody(null)).build()).execute().use { res ->
+                if (!res.isSuccessful) DebugLog.info("videos.rate($videoId,$rating) HTTP ${res.code}: ${res.body?.string().orEmpty().take(300)}")
+                return res.code
+            }
+        }
+
+        override fun listPlaylistItems(playlistId: String): Map<String, String>? {
+            val out = LinkedHashMap<String, String>()
+            var pageToken = ""
+            repeat(40) {
+                val pt = if (pageToken.isNotEmpty()) "&pageToken=${URLEncoder.encode(pageToken, "UTF-8")}" else ""
+                val url = "$YT_API/playlistItems?part=id,contentDetails&maxResults=50&playlistId=${URLEncoder.encode(playlistId, "UTF-8")}$pt"
+                http.newCall(req(url).get().build()).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (res.code == 404) return null
+                    if (!res.isSuccessful) throw YouTubeAutoSync.HttpError(res.code, "playlistItems.list HTTP ${res.code}: ${body.take(300)}")
+                    val root = json.parseToJsonElement(body).jsonObject
+                    for (el in (root["items"] as? JsonArray).orEmpty()) {
+                        val o = el as? JsonObject ?: continue
+                        val itemId = (o["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+                        val vid = ((o["contentDetails"] as? JsonObject)?.get("videoId") as? JsonPrimitive)?.contentOrNull ?: continue
+                        out.putIfAbsent(vid, itemId)
+                    }
+                    pageToken = (root["nextPageToken"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    if (pageToken.isEmpty()) return out
+                }
+            }
+            return out
+        }
+
+        override fun insertPlaylistItem(playlistId: String, videoId: String): Int =
+            this@YouTubeExporter.insertPlaylistItem(token, playlistId, videoId)
+
+        override fun deletePlaylistItem(playlistItemId: String): Int {
+            val url = "$YT_API/playlistItems?id=${URLEncoder.encode(playlistItemId, "UTF-8")}"
+            http.newCall(req(url).delete().build()).execute().use { res -> return res.code }
+        }
+
+        override fun createPlaylist(title: String): String = try {
+            this@YouTubeExporter.createPlaylist(token, title, description = "Kept in sync by Music Finder", privacy = "private").id
+        } catch (e: CreatePlaylistError) {
+            throw YouTubeAutoSync.HttpError(e.code, e.message ?: "playlists.insert failed")
+        }
+    }
+
+    class CreatePlaylistError(val code: Int, message: String) : Exception(message)
 }

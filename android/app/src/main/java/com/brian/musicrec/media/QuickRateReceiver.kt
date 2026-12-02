@@ -51,6 +51,7 @@ class QuickRateReceiver : BroadcastReceiver() {
                 val engine = LocalEngineHolder.get(context)
                 engine.rate(artist, title, rating, lane, cluster, conf)
                 DebugLog.info("quick-rate notification: $rating $artist – $title")
+                com.brian.musicrec.work.YouTubeSyncWorker.enqueueSoon(context)
                 val shouldOpenNext = intent.action == ACTION_SKIP_NEXT || autoAdvance
                 if (shouldOpenNext) {
                     val prefs = context.getSharedPreferences("musicfinder", Context.MODE_PRIVATE)

@@ -36,6 +36,8 @@ import com.brian.musicrec.sync.GoogleDriveSync
 import com.brian.musicrec.sync.YouTubeExporter
 import com.brian.musicrec.work.RefillWorker
 import com.brian.musicrec.work.SyncWorker
+import com.brian.musicrec.work.YouTubeSyncRunner
+import com.brian.musicrec.work.YouTubeSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -170,7 +172,16 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     // Official YouTube Data API v3 Export
     var ytConnected by mutableStateOf(prefs.getBoolean("yt_export_connected", false))
         private set
-    var ytAutoPushLove by mutableStateOf(prefs.getBoolean("yt_auto_push_love", false))
+    // Auto-sync replaces the older Love-only auto-push; anyone who had that on is carried over.
+    var ytAutoSync by mutableStateOf(prefs.getBoolean("yt_auto_sync", prefs.getBoolean("yt_auto_push_love", false)))
+        private set
+    var ytSyncIncludeLikes by mutableStateOf(prefs.getBoolean("yt_sync_include_likes", true))
+        private set
+    var ytSyncPlaylists by mutableStateOf(prefs.getBoolean("yt_sync_playlists", true))
+        private set
+    var ytSyncLastReport by mutableStateOf(prefs.getString("yt_sync_last_report", "") ?: "")
+        private set
+    var ytSyncLastAt by mutableStateOf(prefs.getLong("yt_sync_last_at", 0L))
         private set
     var ytPlaylists by mutableStateOf<List<YouTubeExporter.YtPlaylist>>(emptyList())
         private set
@@ -204,6 +215,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         dials = dials.copy(lane = prefs.getString("lane", "auto") ?: "auto", discoveryBias = discoveryBias.toDouble())
         RefillWorker.schedule(app, autoRefill && !useRemote)
         SyncWorker.schedule(app, googleSyncEnabled && !useRemote)
+        if (!prefs.contains("yt_auto_sync") && ytAutoSync) prefs.edit().putBoolean("yt_auto_sync", true).apply()
+        YouTubeSyncWorker.schedule(app, ytAutoSync && ytConnected && !useRemote)
         if (googleSyncEnabled && !useRemote) {
             syncNowWithGoogle(silent = true)
         }
@@ -589,6 +602,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
      * WorkManager if the app goes to background or is briefly offline).
      */
     fun markDataDirtyAndSync() {
+        if (ytAutoSync && ytConnected && !useRemote) YouTubeSyncWorker.enqueueSoon(getApplication())
         if (!googleSyncEnabled || useRemote) return
         googleSyncDirty = true
         prefs.edit().putBoolean("google_sync_dirty", true).apply()
@@ -878,9 +892,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 status = if (rec == null) "No recommendation" else "OK · $activeScopeLabel (prefetched)"
                 refreshCurrentTrackBuckets(rec)
-                if (rating == "love" && ytAutoPushLove && ytConnected && r.videoId.length == 11) {
-                    autoPushLovedTrackToYouTube(r)
-                }
                 rec?.let { cur ->
                     if (cur.ytmHandoff != "watch") upgradeVideoLater(cur)
                     enrichCurrentLater(cur)
@@ -912,9 +923,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             undoDepth = maxOf(0, depth)
-            if (rating == "love" && ytAutoPushLove && ytConnected && r.videoId.length == 11) {
-                autoPushLovedTrackToYouTube(r)
-            }
             markDataDirtyAndSync()
             loadNext(forceContinuePreview = continuePreview).join()
             DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, no prefetch ready)")
@@ -1004,9 +1012,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 refreshCurrentTrackBuckets(rec)
                 refreshBucketsAndSocial()
-                if (personalRating == "love" && ytAutoPushLove && ytConnected && r.videoId.length == 11) {
-                    autoPushLovedTrackToYouTube(r)
-                }
                 rec?.let { cur ->
                     if (cur.ytmHandoff != "watch") upgradeVideoLater(cur)
                     enrichCurrentLater(cur)
@@ -1937,9 +1942,51 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Official YouTube Data API v3 Export ----
 
-    fun updateYtAutoPushLove(on: Boolean) {
-        ytAutoPushLove = on
-        prefs.edit().putBoolean("yt_auto_push_love", on).apply()
+    fun updateYtAutoSync(on: Boolean) {
+        ytAutoSync = on
+        prefs.edit().putBoolean("yt_auto_sync", on).apply()
+        YouTubeSyncWorker.schedule(getApplication(), on && ytConnected && !useRemote)
+        if (on && ytConnected) YouTubeSyncWorker.enqueueSoon(getApplication(), delaySec = 1)
+    }
+
+    fun updateYtSyncIncludeLikes(on: Boolean) {
+        ytSyncIncludeLikes = on
+        prefs.edit().putBoolean("yt_sync_include_likes", on).apply()
+        markDataDirtyAndSync()
+    }
+
+    fun updateYtSyncPlaylists(on: Boolean) {
+        ytSyncPlaylists = on
+        prefs.edit().putBoolean("yt_sync_playlists", on).apply()
+        markDataDirtyAndSync()
+    }
+
+    fun refreshYtSyncStatus() {
+        ytSyncLastReport = prefs.getString("yt_sync_last_report", "") ?: ""
+        ytSyncLastAt = prefs.getLong("yt_sync_last_at", 0L)
+    }
+
+    /** Foreground "Sync now": asks for YouTube permission if needed, then runs a full sync pass. */
+    fun syncYouTubeNow(onNeedConsent: (PendingIntent) -> Unit) {
+        if (useRemote) { ytStatus = "YouTube sync runs with the on-device engine"; return }
+        runWithYouTubeToken(onNeedConsent) { token ->
+            viewModelScope.launch {
+                ytStatus = "Syncing with YouTube…"
+                try {
+                    val rep = withContext(Dispatchers.IO) { YouTubeSyncRunner.runOnce(getApplication(), token) }
+                    ytStatus = rep.toString()
+                    if (ytAutoSync) YouTubeSyncWorker.schedule(getApplication(), true)
+                    refreshBucketsAndSocial()
+                    if (googleSyncEnabled) markDataDirtyAndSync()
+                } catch (e: Exception) {
+                    DebugLog.error("YouTube sync now failed", e)
+                    ytStatus = "YouTube sync failed: ${e.message}"
+                } finally {
+                    refreshYtSyncStatus()
+                    ytBusy = false
+                }
+            }
+        }
     }
 
     private fun runWithYouTubeToken(onNeedConsent: (PendingIntent) -> Unit, action: (String) -> Unit) = viewModelScope.launch {
@@ -1949,6 +1996,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             is YouTubeExporter.AuthResult.Authorized -> {
                 ytConnected = true
                 prefs.edit().putBoolean("yt_export_connected", true).apply()
+                if (ytAutoSync) YouTubeSyncWorker.schedule(getApplication(), !useRemote)
                 action(res.accessToken)
             }
             is YouTubeExporter.AuthResult.NeedsResolution -> {
@@ -2008,10 +2056,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnectYouTube() {
         ytConnected = false
-        ytAutoPushLove = false
+        ytAutoSync = false
         ytPlaylists = emptyList()
         ytStatus = "YouTube Export disconnected."
-        prefs.edit().putBoolean("yt_export_connected", false).putBoolean("yt_auto_push_love", false).apply()
+        prefs.edit().putBoolean("yt_export_connected", false).putBoolean("yt_auto_push_love", false)
+            .putBoolean("yt_auto_sync", false).apply()
+        YouTubeSyncWorker.schedule(getApplication(), false)
     }
 
     private fun tracksForExportSource(source: String): List<Recommendation> {
@@ -2068,22 +2118,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                     ytBusy = false
                 }
             }
-        }
-    }
-
-    private fun autoPushLovedTrackToYouTube(track: Recommendation) = viewModelScope.launch(Dispatchers.IO) {
-        if (!LocalEngineHolder.isOnline(getApplication())) return@launch
-        val auth = runCatching { YouTubeExporter.authorize(getApplication()) }.getOrNull()
-        if (auth is YouTubeExporter.AuthResult.Authorized) {
-            runCatching {
-                YouTubeExporter.pushBatch(
-                    token = auth.accessToken,
-                    engine = localEngine(),
-                    tracks = listOf(track),
-                    pushToLiked = true,
-                    targetPlaylistId = null,
-                )
-            }.onFailure { DebugLog.error("autoPushLovedTrackToYouTube failed", it) }
         }
     }
 

@@ -82,6 +82,7 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.refreshEngineInfo()
         vm.refreshSkipList()
+        vm.refreshYtSyncStatus()
     }
 
     Scaffold(
@@ -212,13 +213,45 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
                             OutlinedButton(onClick = { vm.disconnectYouTube() }, enabled = !vm.ytBusy) { Text("Disconnect") }
                         }
                     }
+                    HorizontalDivider()
                     SettingSwitch(
-                        title = "Auto-push new Loves to YouTube Liked Music",
-                        subtitle = "When connected, tapping Love automatically likes the matched video on your YouTube channel.",
-                        checked = vm.ytAutoPushLove,
+                        title = "Auto-sync with YouTube Music",
+                        subtitle = "Keeps YouTube in step automatically: Loves" + (if (vm.ytSyncIncludeLikes) " & Likes" else "") +
+                            " → Liked Music" + (if (vm.ytSyncPlaylists) ", Friends & your playlists → private YouTube playlists" else "") +
+                            ". Un-rating or removing a song removes it on YouTube only if Music Finder added it.",
+                        checked = vm.ytAutoSync,
                         enabled = vm.ytConnected && !vm.useRemote,
-                        onCheckedChange = { vm.updateYtAutoPushLove(it) },
+                        onCheckedChange = { vm.updateYtAutoSync(it) },
                     )
+                    if (vm.ytAutoSync) {
+                        SettingSwitch(
+                            title = "Include Likes (not only Loves)",
+                            subtitle = "Off: only Loves go to YouTube Liked Music.",
+                            checked = vm.ytSyncIncludeLikes,
+                            onCheckedChange = { vm.updateYtSyncIncludeLikes(it) },
+                        )
+                        SettingSwitch(
+                            title = "Sync playlists",
+                            subtitle = "Friends and each custom playlist get a matching private YouTube playlist.",
+                            checked = vm.ytSyncPlaylists,
+                            onCheckedChange = { vm.updateYtSyncPlaylists(it) },
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton(
+                            onClick = { vm.syncYouTubeNow { pi -> ytConsent.launch(IntentSenderRequest.Builder(pi).build()) } },
+                            enabled = !vm.ytBusy && !vm.useRemote,
+                        ) { Text("Sync now") }
+                        if (vm.ytSyncLastAt > 0L) {
+                            Text(
+                                "Last sync " + android.text.format.DateUtils.getRelativeTimeSpanString(vm.ytSyncLastAt) +
+                                    (if (vm.ytSyncLastReport.isNotBlank()) ": ${vm.ytSyncLastReport}" else ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                     HorizontalDivider()
                     Text("Filtered artists / channels (excluded from YT imports & recs)", style = MaterialTheme.typography.labelLarge)
                     var newSkip by remember { mutableStateOf("") }

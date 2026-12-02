@@ -19,8 +19,8 @@ android {
         applicationId = "com.brian.musicrec"
         minSdk = 26          // Pixel-era; covers Pixel 1+
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 9
+        versionName = "0.8.1"
         buildConfigField("String", "LASTFM_API_KEY", "\"$defaultLastfmKey\"")
         vectorDrawables.useSupportLibrary = true
     }
