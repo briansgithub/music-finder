@@ -23,6 +23,9 @@ import com.brian.musicrec.core.Recommendation
 import com.brian.musicrec.core.RemoteMusicEngine
 import com.brian.musicrec.core.YtmHandoff
 import com.brian.musicrec.core.engine.ArchiveExporter
+import com.brian.musicrec.core.engine.DiscoveryMix
+import com.brian.musicrec.core.engine.DiscoveryPick
+import com.brian.musicrec.core.engine.DiscoveryTrait
 import com.brian.musicrec.core.engine.GenreTaxonomy
 import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.engine.SocialPeerRow
@@ -82,6 +85,22 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     var rec by mutableStateOf<Recommendation?>(null)
     var dials by mutableStateOf(DialState())
     var status by mutableStateOf("Ready")
+    var discoveryMix by mutableStateOf(DiscoveryMix.OFF)
+        private set
+    var mixPosition by mutableIntStateOf(0)
+        private set
+
+    data class DiscoveryDetour(val anchor: Recommendation, val trait: DiscoveryTrait?, val remaining: Int = 3)
+
+    var discoveryDetour by mutableStateOf<DiscoveryDetour?>(null)
+        private set
+
+    var discoveryNotice by mutableStateOf<String?>(null)
+        private set
+
+    private data class DiscoveryTurn(val position: Int, val detour: DiscoveryDetour?)
+    private val discoveryUndo = LinkedHashMap<String, DiscoveryTurn>()
+
     var whyOpen by mutableStateOf(false)
     var busy by mutableStateOf(false)
     var engineReachable by mutableStateOf(true)
@@ -293,7 +312,13 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private fun schedulePrefetch() {
-        if (useRemote || rec == null) return
+        val current = rec ?: return
+        if (useRemote) return
+        if (discoveryDetour != null || (discoveryMix != DiscoveryMix.OFF && radioLabel.isEmpty())) {
+            scheduleRandomQueueTopUp()
+            if (discoveryDetour == null) scheduleRadioWarmup(current)
+            return
+        }
         prefetchJob?.cancel()
         val lane = dials.lane.ifBlank { "auto" }
         val genres = dials.enabledGenres
@@ -496,62 +521,139 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     fun seekPreview(fraction: Float) = previewPlayer.seekToFraction(fraction)
 
     /** Toss in a completely random, unique song — instant (< 50 ms) from the 3-track preloaded Random queue! */
+    private fun takeQueuedWildcard(genres: List<String>?): LocalEngine.PreparedWildcard? = synchronized(randomQueueLock) {
+        val item = randomQueue.firstOrNull { w ->
+            genres == null || GenreTaxonomy.matchesTagSet(w.rec.tags.map { it.lowercase() }.toSet(), genres)
+        }
+        if (item != null) randomQueue.remove(item)
+        randomQueueReadyCount = randomQueue.size
+        item
+    }
+
+    private suspend fun serveWildcard(genres: List<String>? = null): Recommendation? {
+        val queued = takeQueuedWildcard(genres)
+        return withContext(Dispatchers.IO) {
+            val engine = localEngine()
+            queued?.let { engine.servePreparedWildcard(it) }
+                ?: engine.prepareWildcard(enabledGenres = genres)?.let { engine.servePreparedWildcard(it) }
+        }
+    }
+
     fun tossRandomSong() = viewModelScope.launch {
-        if (useRemote) { status = "Random seed runs on-device only"; return@launch }
-        if (wildcardLoading) return@launch
-        val queued = synchronized(randomQueueLock) {
-            val item = randomQueue.removeFirstOrNull()
-            randomQueueReadyCount = randomQueue.size
-            item
-        }
-        if (radioLabel.isNotEmpty()) {
-            withContext(Dispatchers.IO) { localEngine().clearRadio() }
-            radioLabel = ""
-            dials = dials.copy(radioSeedLabel = "")
-        }
-        if (queued != null) {
-            val r = withContext(Dispatchers.IO) { localEngine().servePreparedWildcard(queued) }
+        if (useRemote || busy || wildcardLoading) return@launch
+        busy = true
+        wildcardLoading = true
+        try {
+            settleJob?.join()
+            discoveryDetour = null
+            discoveryUndo.clear()
+            if (radioLabel.isNotEmpty()) {
+                withContext(Dispatchers.IO) { localEngine().clearRadio() }
+                radioLabel = ""
+                dials = dials.copy(radioSeedLabel = "")
+            }
+            discoveryNotice = null
+            status = "Finding a random track…"
+            val r = serveWildcard()
+            if (r == null) {
+                discoveryNotice = "Couldn't find a new random track right now."
+                return@launch
+            }
             rec = r
             whyOpen = false
             freshExhausted = null
             refreshCurrentTrackBuckets(r)
             if (previewsEnabled) startPreview(r, toggleIfSame = false)
             if (r.ytmHandoff != "watch") upgradeVideoLater(r)
-            invalidatePrefetch("random wildcard (queued hit)")
-            schedulePrefetch()
-            scheduleRandomQueueTopUp()
-            status = "Random seed (instant): ${r.artist} – ${r.title}"
-            return@launch
-        }
-        wildcardLoading = true
-        busy = true
-        status = "Finding a random unexplored track…"
-        previewPlayer.stop(releaseSession = false)
-        try {
-            val r = withContext(Dispatchers.IO) {
-                DebugLog.call("tossRandomWildcard") { localEngine().tossRandomWildcard() }
-            }
-            if (r != null) {
-                rec = r
-                whyOpen = false
-                freshExhausted = null
-                refreshCurrentTrackBuckets(r)
-                if (r.ytmHandoff != "watch") upgradeVideoLater(r)
-                enrichCurrentLater(r)
-                if (previewsEnabled) startPreview(r, toggleIfSame = false)
-                invalidatePrefetch("random wildcard")
-                schedulePrefetch()
-                status = "Random seed: ${r.artist} – ${r.title}"
-            } else {
-                status = "Couldn't fetch a random song right now"
-            }
+            status = "Random · ${r.artist} – ${r.title}"
         } catch (e: Exception) {
             DebugLog.error("tossRandomSong failed", e)
-            status = "Random seed failed: ${e.message}"
+            discoveryNotice = "Couldn't find a random track right now."
         } finally {
             wildcardLoading = false
             busy = false
+            invalidatePrefetch("random wildcard")
+            schedulePrefetch()
         }
+    }
+
+    fun chooseDiscoveryMix(mix: DiscoveryMix) {
+        if (useRemote || busy || discoveryMix == mix) return
+        discoveryMix = mix
+        mixPosition = 0
+        discoveryUndo.clear()
+        invalidatePrefetch("discovery mix")
+        schedulePrefetch()
+    }
+
+    fun startDiscoveryDetour(anchor: Recommendation, trait: DiscoveryTrait? = null) = viewModelScope.launch {
+        if (useRemote || busy) return@launch
+        settleJob?.join()
+        if (busy) return@launch
+        discoveryDetour = DiscoveryDetour(anchor, trait)
+        discoveryUndo.clear()
+        invalidatePrefetch("discovery detour")
+        loadNext(forceContinuePreview = previewsEnabled).join()
+    }
+
+    fun endDiscoveryDetour() {
+        if (busy) return
+        discoveryDetour = null
+        discoveryUndo.clear()
+        invalidatePrefetch("end discovery detour")
+        loadNext()
+    }
+
+    private fun rememberDiscoveryTurn(r: Recommendation, turn: DiscoveryTurn) {
+        discoveryUndo[normalizeKey(r.artist, r.title)] = turn
+        while (discoveryUndo.size > LocalEngine.MAX_UNDO) discoveryUndo.remove(discoveryUndo.keys.first())
+    }
+
+    private suspend fun nextDiscoverCard(): Pair<Recommendation?, String?> {
+        val lane = dials.lane.ifBlank { "auto" }
+        val genres = dials.enabledGenres
+        var message: String? = null
+        val turn = DiscoveryTurn(mixPosition, discoveryDetour)
+        val detour = discoveryDetour
+        if (detour != null && detour.remaining > 0) {
+            val pick = withContext(Dispatchers.IO) {
+                val engine = localEngine()
+                val anchor = detour.anchor
+                val local = engine.nextDiscoveryPick(lane, genres, anchor = anchor, trait = detour.trait)
+                if (local != null || detour.trait != null || detour.remaining < 3 || !allowOnlineLookup) local
+                else {
+                    engine.warmRadioFor(anchor.artist, anchor.title, anchor.tags, anchor.relatedToArtists)
+                    engine.nextDiscoveryPick(lane, genres, anchor = anchor)
+                }
+            }
+            if (pick != null) {
+                discoveryDetour = detour.copy(remaining = detour.remaining - 1)
+                rememberDiscoveryTurn(pick, turn)
+                return pick to null
+            }
+            message = "No more matching tracks for this detour. Back to your feed."
+        }
+        discoveryDetour = null
+        val kind = if (!useRemote && radioLabel.isEmpty()) discoveryMix.picks.getOrNull(mixPosition) else null
+        val pick = when {
+            kind == null -> null
+            kind == DiscoveryPick.WILDCARD && lane != "fresh" -> serveWildcard(genres)
+            kind == DiscoveryPick.WILDCARD -> null
+            else -> withContext(Dispatchers.IO) { localEngine().nextDiscoveryPick(lane, genres, kind) }
+        }
+        val next = pick ?: withContext(Dispatchers.IO) { engine().next(lane, genres) }
+        if (next != null && (kind != null || detour != null)) {
+            if (kind != null) mixPosition = (mixPosition + 1) % discoveryMix.picks.size
+            rememberDiscoveryTurn(next, turn)
+            if (pick == null && message == null) {
+                message = when (kind) {
+                    DiscoveryPick.BRIDGE -> "No shared-trait match in this feed. Showing a regular pick."
+                    DiscoveryPick.WILDCARD -> "No wildcard for this feed. Showing a regular pick."
+                    else -> null
+                }
+            }
+        }
+        return next to message
     }
 
     // ---- Google Profile Sync (Drive appDataFolder) ----
@@ -812,14 +914,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         previewPlayer.stop(releaseSession = !keepPlaying)
         busy = true
         status = "Loading…"
+        discoveryNotice = null
         try {
-            val r = withContext(Dispatchers.IO) {
-                val e = engine()
-                DebugLog.call("[${e.label}] next(lane=${dials.lane}, genres=${dials.enabledGenres ?: "all"})") {
-                    e.next(dials.lane.ifBlank { "auto" }, dials.enabledGenres)
-                }
-            }
+            val (r, discoveryMessage) = nextDiscoverCard()
+            discoveryNotice = discoveryMessage
             rec = r
+            whyOpen = false
             engineReachable = true
             refreshCurrentTrackBuckets(r)
             if (r != null && r.ytmHandoff != "watch" && !useRemote) upgradeVideoLater(r)
@@ -840,6 +940,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             status = when {
                 freshExhausted != null -> "Fresh lane exhausted"
                 r == null -> "No recommendation — enable more genres or run Refill in Settings."
+                discoveryMessage != null -> discoveryMessage
                 else -> "OK · ${if (useRemote) "remote" else "on-device"}"
             }
         } catch (e: Exception) {
@@ -906,10 +1007,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rate(rating: String, forceContinuePreview: Boolean = false) = viewModelScope.launch {
+        if (busy) return@launch
         val r = rec ?: return@launch
         val t0 = System.nanoTime()
         val continuePreview = forceContinuePreview || previewPlayer.isActivelyPlaying() || autoPlayPreview
         settleJob?.join()
+        if (busy || rec?.let { normalizeKey(it.artist, it.title) } != normalizeKey(r.artist, r.title)) return@launch
         val p = prefetched
         if (p != null && !useRemote && !busy) { rateWithPrefetch(r, rating, p, t0, continuePreview); return@launch }
         previewPlayer.stop(releaseSession = !continuePreview)
@@ -1035,6 +1138,24 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun markAlreadyKnown(target: Recommendation, love: Boolean) = viewModelScope.launch {
+        if (useRemote || busy) return@launch
+        settleJob?.join()
+        if (busy || rec?.let { normalizeKey(it.artist, it.title) } != normalizeKey(target.artist, target.title)) return@launch
+        val continuePreview = previewPlayer.isActivelyPlaying() || autoPlayPreview
+        invalidatePrefetch("already known")
+        busy = true
+        try {
+            undoDepth = withContext(Dispatchers.IO) { localEngine().markAlreadyKnown(target, love) }
+            markDataDirtyAndSync()
+            loadNext(forceContinuePreview = continuePreview).join()
+        } catch (e: Exception) {
+            status = "Couldn't mark the track as already known: ${e.message}"
+        } finally {
+            busy = false
+        }
+    }
+
     fun skip() = rate("skip")
 
     fun rateTrackDirectly(target: Recommendation, rating: String) = viewModelScope.launch {
@@ -1062,6 +1183,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startRadio(target: Recommendation) = viewModelScope.launch {
         if (useRemote) { status = "Seed Radio runs on-device only"; return@launch }
+        discoveryDetour = null
+        discoveryUndo.clear()
         val targetKey = normalizeKey(target.artist, target.title)
         val warmed = if (radioWarmupKey == targetKey) radioWarmupRecs else emptyList()
         invalidatePrefetch("start radio")
@@ -1154,6 +1277,9 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         previewPlayer.stop(releaseSession = true)
         invalidatePrefetch("engine mode")
         useRemote = on
+        discoveryDetour = null
+        discoveryUndo.clear()
+        mixPosition = 0
         prefs.edit().putBoolean("use_remote", on).putString("remote_url", baseUrl).apply()
         RefillWorker.schedule(getApplication(), autoRefill && !on)
         DebugLog.info("engine mode -> ${if (on) "remote $baseUrl" else "on-device"}")
@@ -1353,7 +1479,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 undoDepth = 0
                 status = "Nothing to undo"
             } else {
+                shown?.let { discoveryUndo.remove(normalizeKey(it.artist, it.title)) }?.let {
+                    mixPosition = it.position
+                    discoveryDetour = it.detour
+                }
                 rec = res.first
+                refreshCurrentTrackBuckets(res.first)
                 undoDepth = maxOf(0, res.second)
                 engineReachable = true
                 status = "Undone — ${res.first.artist} – ${res.first.title} is back"
@@ -1525,6 +1656,9 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchScope(scope: LocalEngine.FeedScope, label: String) = viewModelScope.launch {
         if (useRemote) return@launch
+        discoveryDetour = null
+        discoveryUndo.clear()
+        mixPosition = 0
         activeScope = scope
         activeScopeLabel = label
         prefs.edit()

@@ -338,6 +338,22 @@ class LocalEngine(
         return ms
     }
 
+    private fun familiarKeys(): Set<String> =
+        store.feedbackRows("already_known").map { it.key }.toSet()
+
+    private fun overlappingFriends(): Map<String, String> {
+        val favorites = personalJudgments().filter { it.rating == "love" || it.rating == "like" }.map { it.key }.toSet()
+        if (favorites.isEmpty()) return emptyMap()
+        val byPeer = store.buckets(includeArchived = false).groupBy { it.ownerId }
+        return buildMap {
+            for (peer in store.socialPeers()) {
+                val entries = byPeer[peer.peerId].orEmpty().flatMap { activeBucketEntries(it.id).values }
+                if (entries.none { it.key in favorites && (it.rating == "love" || it.rating == "like") }) continue
+                for (love in entries.filter { it.rating == "love" }) put(love.key, peer.displayName)
+            }
+        }
+    }
+
     /**
      * Prepare one random unexplored track off-lock WITHOUT serving/logging it yet
      * (used to pre-queue 3 instant Random cards + cached 30s previews in the background).
@@ -345,8 +361,11 @@ class LocalEngine(
     fun prepareWildcard(
         excludeKeys: Set<String> = emptySet(),
         excludeStyles: Set<String> = emptySet(),
+        enabledGenres: List<String>? = null,
     ): PreparedWildcard? {
-        val ratedTags = synchronized(this) {
+        val styles = if (enabledGenres == null) RandomExplorer.STYLE_TAXONOMY else
+            RandomExplorer.STYLE_TAXONOMY.filter { GenreTaxonomy.matchesTagSet(setOf(it), enabledGenres) }
+        val (ratedTags, friends, localTracks) = synchronized(this) {
             val counts = HashMap<String, Int>()
             for (j in personalJudgments()) {
                 for (f in j.features) {
@@ -356,13 +375,19 @@ class LocalEngine(
                     }
                 }
             }
-            counts
+            val blocked = store.blockedKeys() + familiarKeys() + excludeKeys
+            val videos = store.blockedVideoIds()
+            val catalog = (store.candidates("proven") + store.candidates("fresh")).distinctBy { it.key() }
+                .filterNot { Originality.isBlocked(it, blocked, videos) }
+            val eligible = CandidateQuality.apply(catalog, session, enabledGenres?.toSet()).kept
+            Triple(counts, overlappingFriends(), eligible)
         }
         val fetched = if (netAvailable) {
             runCatching {
                 RandomExplorer.fetchWildcard(
                     store, queue, enricher, ratedTags, lastfmApiKey.trim(), random,
-                    excludeKeys = excludeKeys, excludeStyles = excludeStyles,
+                    excludeKeys = synchronized(this) { excludeKeys + familiarKeys() + session.blockedKeys },
+                    excludeStyles = excludeStyles, styles = styles, friendLoves = friends, localTracks = localTracks,
                 )
             }.onFailure { log("prepareWildcard failed: ${it.message}") }.getOrNull()
         } else null
@@ -371,17 +396,21 @@ class LocalEngine(
             if (fetched != null) {
                 fetched.first to fetched.second
             } else {
-                ensurePool(dials = DialSet())
-                val m = model
-                val all = (cacheProven + cacheFresh).distinctBy { it.key() }.filter { it.key() !in excludeKeys }
-                if (all.isEmpty()) return null
-                val distant = all.sortedWith(
-                    compareBy<Candidate> { m?.stats?.knownness(Affinity.features(it)) ?: 0.0 }
-                        .thenBy { it.affinity },
-                ).take(12)
-                val pick = distant[random.nextInt(distant.size)].deepCopy()
-                pick.why = "Offline random seed from the least-explored edge of your local pool"
-                pick to (pick.tags.firstOrNull() ?: pick.cluster.takeIf { it != "other" } ?: "discovery")
+                if (localTracks.isEmpty()) return null
+                val available = styles.filter { style ->
+                    style !in excludeStyles && localTracks.any { RandomExplorer.hasStyle(it, style) }
+                }
+                val style = available.takeIf { it.isNotEmpty() }
+                    ?.let { RandomExplorer.pickUnexploredStyle(ratedTags, random, styles = it) }
+                val inStyle = if (style == null) localTracks else localTracks.filter { RandomExplorer.hasStyle(it, style) }
+                val endorsed = inStyle.filter { it.key() in friends }
+                val pick = (if (endorsed.isNotEmpty() && random.nextBoolean()) endorsed.random(random)
+                    else RandomExplorer.pickStandout(inStyle, random)).deepCopy()
+                val label = style ?: pick.tags.firstOrNull() ?: "local catalog"
+                pick.why = friends[pick.key()]?.let {
+                    "Exploring $label. Loved by $it, who shares some of your favorites."
+                } ?: "Exploring $label. Selected from tracks available in your local catalog."
+                pick to label
             }
         }
         cand.lane = "proven"
@@ -404,8 +433,12 @@ class LocalEngine(
 
     /** Serve a previously prepared wildcard immediately (< 2 ms). */
     @Synchronized
-    fun servePreparedWildcard(w: PreparedWildcard): Recommendation {
+    fun servePreparedWildcard(w: PreparedWildcard): Recommendation? {
         val cand = w.cand.deepCopy()
+        val blocked = store.blockedKeys() + familiarKeys()
+        if (Originality.isBlocked(cand, blocked, store.blockedVideoIds()) ||
+            CandidateQuality.apply(listOf(cand), session, null).kept.isEmpty()
+        ) return null
         cand.lane = "proven"
         store.putCandidate("proven", cand)
         val m = model ?: buildModel(listOf(cand))
@@ -559,8 +592,9 @@ class LocalEngine(
         val allFresh = store.candidates("fresh")
         val nProven = allProven.size
         val nFresh = allFresh.size
-        val provenRawAll = allProven.filter { !Originality.isBlocked(it, blocked, blockedVids) }
-        val freshRawAll = allFresh.filter { !Originality.isBlocked(it, blocked, blockedVids) }
+        val excluded = blocked + familiarKeys()
+        val provenRawAll = allProven.filter { !Originality.isBlocked(it, excluded, blockedVids) }
+        val freshRawAll = allFresh.filter { !Originality.isBlocked(it, excluded, blockedVids) }
         var provenRaw = provenRawAll
         var freshRaw = freshRawAll
         val enabled = dials?.enabledGenres
@@ -654,6 +688,75 @@ class LocalEngine(
         val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
         val pick = Diversity.pick(pool, history, m.stats, m.knownArtists, topK = topK) ?: return null
         return serveCandidate(pick, chosen, m)
+    }
+
+    @Synchronized
+    fun nextDiscoveryPick(
+        lane: String,
+        enabledGenres: List<String>?,
+        kind: DiscoveryPick = DiscoveryPick.CLOSE,
+        anchor: Recommendation? = null,
+        trait: DiscoveryTrait? = null,
+    ): Recommendation? {
+        require(kind != DiscoveryPick.WILDCARD) { "Use wildcard preparation for Random picks" }
+        require(trait == null || anchor != null) { "A trait needs an anchor track" }
+        val dials = requestDials(lane, enabledGenres)
+        ensurePool(dials = dials)
+        val m = model ?: return null
+        val groups = GenreTaxonomy.GROUPS.filter { it.name != "Moods" }
+        fun families(tags: List<String>): Set<String> {
+            val normalized = tags.map { Py.casefold(it) }.toSet()
+            return groups.filter { GenreTaxonomy.matchesTagSet(normalized, it.genres) }.map { it.name }.toSet()
+        }
+
+        val seed = anchor?.let { RadioSeed(it.artist, it.title, it.tags, it.relatedToArtists) }
+        val seedFamilies = anchor?.let { families(it.tags + it.cluster) }.orEmpty()
+        val positiveTags = m.stats.s.filter { (feature, value) -> feature.startsWith("tag:") && value > 0.0 }
+        fun sharedTag(c: Candidate): String? = Affinity.features(c).filter { it in positiveTags }
+            .maxByOrNull { positiveTags.getValue(it) }?.removePrefix("tag:")
+        val eligible: (Candidate) -> Boolean = { c ->
+            when {
+                trait != null -> {
+                    val candidateFamilies = families(c.tags + c.cluster)
+                    seed != null && Affinity.artistKey(c.artist) != seed.artistKey &&
+                        trait.matches(c.tags) && seedFamilies.isNotEmpty() && candidateFamilies.isNotEmpty() &&
+                        candidateFamilies.intersect(seedFamilies).isEmpty()
+                }
+                seed != null -> c.key() != normalizeKey(seed.artist, seed.title) && radioBoostFor(c, seed) >= 0.10
+                kind == DiscoveryPick.BRIDGE -> Affinity.artistKey(c.artist) !in m.knownArtists && sharedTag(c) != null
+                else -> true
+            }
+        }
+        val proven = cacheProven.filter(eligible)
+        val fresh = cacheFresh.filter(eligible)
+        val chosen = Diversity.chooseLane(dials.lane, proven, fresh, history) ?: return null
+        val pool = if (chosen == "fresh") fresh else proven
+        val pick = if (seed != null || kind == DiscoveryPick.BRIDGE) {
+            val ordered = if (seed == null) pool else pool.sortedByDescending { radioBoostFor(it, seed) }
+            Diversity.pick(ordered, history, m.stats, m.knownArtists)
+        } else {
+            val closest = pool.sortedByDescending { it.affinity }
+            val recent = history.takeLast(Diversity.ARTIST_SPACING - 1).map { it.artistKey }.toSet()
+            val c = closest.firstOrNull { Affinity.artistKey(it.artist) !in recent } ?: closest.first()
+            Diversity.Pick(c, "close", 0.0, Affinity.artistKey(c.artist) in recent)
+        } ?: return null
+        val c = pick.cand.deepCopy()
+        val (slot, label) = when {
+            trait != null -> "trait" to "Keep the ${trait.label.lowercase()}"
+            seed != null -> "detour" to "Radio detour"
+            kind == DiscoveryPick.BRIDGE -> "bridge" to "Bridge · ${sharedTag(c)}"
+            else -> "close" to "Close match"
+        }
+        c.why = when (slot) {
+            "trait" -> "Shares the ${trait!!.label.lowercase()} tag family with ${anchor!!.title}, in a different genre."
+            "detour" -> "Seed Radio match for ${anchor!!.title}. ${c.why}"
+            "bridge" -> "Shares the “${sharedTag(c)}” tag with music you've rated positively, from an unfamiliar artist."
+            else -> c.why
+        }
+        serveCandidate(pick.copy(cand = c, slot = slot), chosen, m)
+        val rec = toRecommendation(c, slot = slot)
+        prefetchVideoIds()
+        return rec.copy(matchLabel = label)
     }
 
     private fun serveCandidate(pick: Diversity.Pick, chosen: String, m: Affinity.Model): Candidate {
@@ -761,11 +864,18 @@ class LocalEngine(
                 HistoryItem(latestPersonal[k]?.rating ?: bt.rating, bt.createdAt, bt.rec, bt.rating, plNames)
             }
         }
+        val surpriseKeys = if (filter == "surprise_favorites") {
+            store.feedbackRows("surprise_love").map { it.key }.toSet()
+        } else emptySet()
+        val alreadyKnown = if (filter == "surprise_favorites") familiarKeys() else emptySet()
         val seen = HashSet<String>()
         val out = ArrayList<HistoryItem>()
         for (r in store.ratings(10_000)) {
             if (!seen.add(r.key)) continue
-            if (filter != null && r.rating != filter) continue
+            if (filter == "surprise_favorites") {
+                if (r.rating != "love" || r.key in alreadyKnown) continue
+                if (r.key !in surpriseKeys && !wasWildcard(r.key)) continue
+            } else if (filter != null && r.rating != filter) continue
             val cand = store.candidateByKey(r.key)
             val tags = cand?.tags?.takeIf { it.isNotEmpty() }
                 ?: store.meta("feat:${r.key}")?.split('\u0001')
@@ -908,7 +1018,7 @@ class LocalEngine(
             p.requestKey != requestKey(lane, dials) -> "lane or chips changed"
             p.historySize != history.size -> "another card was served"
             history.any { it.key == c.key() } -> "already served"
-            Originality.isBlocked(c, store.blockedKeys(), store.blockedVideoIds()) -> "blocked"
+            Originality.isBlocked(c, store.blockedKeys() + familiarKeys(), store.blockedVideoIds()) -> "blocked"
             CandidateQuality.apply(listOf(c), session, dials.enabledGenres).kept.isEmpty() ->
                 "suppressed by session (meh/dislike/skip on this artist or work) or genre chips"
             !p.pick.relaxed && Affinity.artistKey(c.artist) in history.takeLast(Diversity.ARTIST_SPACING - 1).map { it.artistKey } ->
@@ -1158,15 +1268,34 @@ class LocalEngine(
         if (store.meta("feat:$key") == null || effTags.isNotEmpty()) {
             store.setMeta("feat:$key", Affinity.features(artist, effTags, rec.cluster.ifEmpty { cl }, effLabel).joinToString("\u0001"))
         }
-        val rid = store.tx {
-            val id = store.addRating(RatingRow(artist, title, key, rating, lane, cl, conf, clock()))
+        val (rid, surpriseId) = store.tx {
+            val now = clock()
+            val id = store.addRating(RatingRow(artist, title, key, rating, lane, cl, conf, now))
             learning.updateFromRating(features, rating, learnLane, cl)
             learning.updateArtistAffinity(artist, rating)
             vocab.observe(artist, "artist")
-            id
+            val ratedCard = if (shown == null && rating == "love" && wasWildcard(key)) rec.copy(slot = "wildcard") else rec
+            id to recordSurpriseLove(ratedCard, key, rating, now)
         }
-        pushUndo(UndoEntry(rating, rec, rid, null, weightSnap, tagSnap, artistCf, sessionBefore, vibeBefore))
+        pushUndo(UndoEntry(rating, rec, rid, surpriseId, weightSnap, tagSnap, artistCf, sessionBefore, vibeBefore))
     }
+
+    private fun wasWildcard(key: String): Boolean {
+        val log = store.lastLog(key) ?: return false
+        return runCatching {
+            val fields = Json.parseToJsonElement(log.metricsSnapshot).jsonObject
+            JsonCodec.str(fields["_log"]?.jsonObject ?: return false, "slot") == "wildcard"
+        }.getOrDefault(false)
+    }
+
+    private fun recordSurpriseLove(rec: Recommendation, key: String, rating: String, now: Double): Long? =
+        if (rating == "love" && rec.slot == "wildcard") {
+            store.addFeedback(key, "surprise_love", rec.artist, rec.title, "", rec.lane, now)
+        } else null
+
+    @Synchronized
+    fun markAlreadyKnown(shown: Recommendation, love: Boolean): Int =
+        rateAndBucket(shown, if (love) "love" else null, emptyMap(), alreadyKnown = true)
 
     @Synchronized
     fun notNow(artist: String, title: String, lane: String = "", shown: Recommendation? = null) =
@@ -1641,6 +1770,7 @@ class LocalEngine(
         shown: Recommendation,
         personalRating: String?,
         bucketRatings: Map<String, String>,
+        alreadyKnown: Boolean = false,
     ): Int {
         ensureBuiltInBuckets()
         val key = normalizeKey(shown.artist, shown.title)
@@ -1691,6 +1821,10 @@ class LocalEngine(
                 learning.updateFromRating(features, personalRating, lane, cl)
                 learning.updateArtistAffinity(shown.artist, personalRating)
                 vocab.observe(shown.artist, "artist")
+                if (!alreadyKnown) recordSurpriseLove(shown, key, personalRating, now)?.let { secondaryFeedbackIds += it }
+            }
+            if (alreadyKnown) {
+                secondaryFeedbackIds += store.addFeedback(key, "already_known", shown.artist, shown.title, "", lane, now)
             }
             for ((bid, bRating) in bucketRatings) {
                 if (bRating.isBlank()) continue

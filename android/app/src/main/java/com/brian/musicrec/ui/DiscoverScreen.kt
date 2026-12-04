@@ -95,6 +95,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.brian.musicrec.core.YtmHandoff
+import com.brian.musicrec.core.Recommendation
+import com.brian.musicrec.core.engine.DiscoveryMix
+import com.brian.musicrec.core.engine.DiscoveryTrait
 import com.brian.musicrec.core.engine.GenreTaxonomy
 import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.engine.normalizeKey
@@ -159,6 +162,8 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
     val ytmIcon = rememberYtmAppIcon(ctx)
     var fixOpen by remember { mutableStateOf(false) }
     var filtersOpen by remember { mutableStateOf(false) }
+    var knownTrack by remember { mutableStateOf<Recommendation?>(null) }
+    var traitTrack by remember { mutableStateOf<Recommendation?>(null) }
     var bucketSheetOpen by remember { mutableStateOf(false) }
     var newPlaylistOpen by remember { mutableStateOf(false) }
     var urlRadioOpen by remember { mutableStateOf(false) }
@@ -236,7 +241,16 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
         }
 
         // Active Seed Radio banner
-        if (vm.radioLabel.isNotEmpty()) {
+        val detour = vm.discoveryDetour
+        if (detour != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(detour.trait?.let { "Keep the ${it.label.lowercase()}" } ?: "Radio detour")
+                    Text("${detour.anchor.title} · ${3 - detour.remaining} of 3", style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = { vm.endDiscoveryDetour() }, enabled = !vm.busy) { Text("Return to feed") }
+            }
+        } else if (vm.radioLabel.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = RoundedCornerShape(14.dp),
@@ -258,6 +272,10 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                     }
                 }
             }
+        }
+
+        vm.discoveryNotice?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         }
 
         // Main recommendation card
@@ -603,6 +621,22 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                             }
                         }
 
+                        if (!vm.useRemote && (rec.slot == "wildcard" || DiscoveryTrait.entries.any { it.matches(rec.tags) })) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (rec.slot == "wildcard") {
+                                    TextButton(onClick = { vm.startDiscoveryDetour(rec) }, enabled = canRate) {
+                                        Text("Give me three more like this")
+                                    }
+                                }
+                                if (DiscoveryTrait.entries.any { it.matches(rec.tags) }) {
+                                    TextButton(onClick = { traitTrack = rec }, enabled = canRate) { Text("Keep a trait") }
+                                }
+                            }
+                        }
+                        if (rec.slot in setOf("wildcard", "bridge", "trait") && !vm.whyOpen) {
+                            Text(rec.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
                         // Secondary controls
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -617,6 +651,9 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                                 Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(if (vm.whyOpen) "Hide why" else "Why this")
+                            }
+                            if (!vm.useRemote) {
+                                TextButton(onClick = { knownTrack = rec }, enabled = canRate) { Text("Already know this") }
                             }
                             TextButton(onClick = { fixOpen = true }) { Text("Wrong song?") }
                             if (vm.undoDepth > 0) {
@@ -673,13 +710,35 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                         else -> "Balanced"
                     }
                     Text("Tune feed · ${vm.dials.lane} · $genreSummary · $discLabel", style = MaterialTheme.typography.bodyMedium)
-                    Text("Tap to browse ${GenreTaxonomy.ALL_GENRES.size} genres, moods, lane & discovery depth", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!vm.useRemote && vm.discoveryMix != DiscoveryMix.OFF) {
+                        Text("Session mix · next pick ${vm.mixPosition + 1} of 10", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 if (vm.genreRefilling) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+
+    knownTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { knownTrack = null },
+            title = { Text("Already know this?") },
+            text = { Text("Hide ${track.title} from discovery. You can also save it as a Love.") },
+            confirmButton = {
+                TextButton(onClick = { knownTrack = null; vm.markAlreadyKnown(track, love = false) }) { Text("Already know it") }
+            },
+            dismissButton = {
+                TextButton(onClick = { knownTrack = null; vm.markAlreadyKnown(track, love = true) }) { Text("Know it and love it") }
+            },
+        )
+    }
+    traitTrack?.let { track ->
+        DiscoveryTraitDialog(track, onDismiss = { traitTrack = null }) { trait ->
+            traitTrack = null
+            vm.startDiscoveryDetour(track, trait)
+        }
     }
 
     // Quick-Bucket Bottom Sheet (+ Playlist — audio keeps playing while you bucket!)
@@ -787,6 +846,20 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Tune your feed", style = MaterialTheme.typography.titleLarge)
+                if (!vm.useRemote) {
+                    Text("Mix for every ten songs in this session", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DiscoveryMix.entries.forEach { mix ->
+                            FilterChip(
+                                selected = vm.discoveryMix == mix,
+                                onClick = { vm.chooseDiscoveryMix(mix) },
+                                enabled = !vm.busy,
+                                label = { Text(mix.label) },
+                            )
+                        }
+                    }
+                    Text("Bridge picks share a tag with music you like. Random explores unfamiliar styles.", style = MaterialTheme.typography.bodySmall)
+                }
 
                 Text("Lane", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1052,4 +1125,25 @@ fun BadgePill(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier)
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
+}
+
+@Composable
+internal fun DiscoveryTraitDialog(
+    track: Recommendation,
+    onDismiss: () -> Unit,
+    onChoose: (DiscoveryTrait) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("What do you want to keep?") },
+        text = {
+            Column {
+                Text("Find tracks in a different genre that share a trait with ${track.title}.")
+                DiscoveryTrait.entries.filter { it.matches(track.tags) }.forEach { trait ->
+                    TextButton(onClick = { onChoose(trait) }) { Text(trait.label) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

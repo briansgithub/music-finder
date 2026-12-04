@@ -1071,9 +1071,10 @@ object RandomExplorer {
         ratedTagCounts: Map<String, Int>,
         random: kotlin.random.Random,
         excludeStyles: Set<String> = emptySet(),
+        styles: List<String> = STYLE_TAXONOMY,
     ): String {
         val excl = excludeStyles.map { Py.casefold(it) }.toSet()
-        val pool = STYLE_TAXONOMY.filter { Py.casefold(it) !in excl }.ifEmpty { STYLE_TAXONOMY }
+        val pool = styles.filter { Py.casefold(it) !in excl }.ifEmpty { styles }
         val weights = pool.map { style ->
             val seen = ratedTagCounts[Py.casefold(style)] ?: 0
             1.0 / (1.0 + seen * 2.0)
@@ -1097,20 +1098,29 @@ object RandomExplorer {
         random: kotlin.random.Random,
         excludeKeys: Set<String> = emptySet(),
         excludeStyles: Set<String> = emptySet(),
+        styles: List<String> = STYLE_TAXONOMY,
+        friendLoves: Map<String, String> = emptyMap(),
+        localTracks: List<Candidate> = emptyList(),
     ): Pair<Candidate, String>? {
+        if (styles.isEmpty()) return null
         val blocked = store.blockedKeys() + excludeKeys
         val blockedVids = store.blockedVideoIds()
         val skip = SeedImporter.skipList(store)
         val tried = HashSet<String>(excludeStyles.map { Py.casefold(it) })
 
         repeat(3) {
-            val style = pickUnexploredStyle(ratedTagCounts, random, tried)
+            val style = pickUnexploredStyle(ratedTagCounts, random, tried, styles)
             if (!tried.add(Py.casefold(style))) return@repeat
-            val offset = random.nextInt(0, 60)
+            val endorsed = localTracks.filter { it.key() in friendLoves && hasStyle(it, style) }
+            if (endorsed.isNotEmpty() && random.nextBoolean()) {
+                val chosen = endorsed.random(random).deepCopy()
+                chosen.why = "Exploring $style. Loved by ${friendLoves.getValue(chosen.key())}, who shares some of your favorites."
+                return chosen to style
+            }
             val candidates = ArrayList<Candidate>()
 
-            // 1) Deezer search for this style at a random offset (returns artwork + 30s preview + track ID)
-            val dzBody = queue.get("https://api.deezer.com/search/track?q=${q(style)}&index=$offset&limit=25", null, 0)
+            // Take a sample from the strongest search results within the chosen style.
+            val dzBody = queue.get("https://api.deezer.com/search/track?q=${q(style)}&limit=25", null, 0)
             for (e in arrOf(parse(dzBody)?.get("data"))) {
                 val o = e as? JsonObject ?: continue
                 val title = o.str("title")
@@ -1165,16 +1175,31 @@ object RandomExplorer {
             }
 
             if (candidates.isNotEmpty()) {
-                val chosen = candidates[random.nextInt(candidates.size)]
+                val chosen = pickStandout(candidates, random)
                 runCatching { enricher.enrichCandidate(chosen, lastfmKey) }
                 chosen.tags = (chosen.tags + style).distinct()
                 CandidateQuality.stampClusterTags(chosen)
-                chosen.why = "Random seed exploring “$style” to expand your taste map"
+                val friend = friendLoves[chosen.key()]
+                chosen.why = when {
+                    friend != null -> "Exploring $style. Loved by $friend, who shares some of your favorites."
+                    chosen.popularity != null -> "Exploring $style. High Deezer rank among the tracks found for this style."
+                    else -> "Exploring $style. One of the top catalog search results for this style."
+                }
                 return chosen to style
             }
         }
         return null
     }
+
+    fun hasStyle(track: Candidate, style: String): Boolean =
+        GenreTaxonomy.matchesTagSet((track.tags + track.cluster).map { Py.casefold(it) }.toSet(), listOf(style))
+
+    fun pickStandout(tracks: List<Candidate>, random: kotlin.random.Random): Candidate =
+        tracks.distinctBy { it.key() }
+            .sortedWith(compareByDescending<Candidate> { it.previewUrl.isNotBlank() }
+                .thenByDescending { it.popularity ?: -1.0 })
+            .take(5)
+            .random(random)
 }
 
 /** Friends mode broad appeal B (parity with `engine/friends.py`). Missing component = 0.5. */

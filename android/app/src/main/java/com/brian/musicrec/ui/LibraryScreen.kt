@@ -66,6 +66,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.brian.musicrec.core.Recommendation
+import com.brian.musicrec.core.engine.DiscoveryTrait
 import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.engine.normalizeKey
 
@@ -85,6 +87,7 @@ fun LibraryScreen(
     var ytSheetOpen by remember { mutableStateOf(false) }
     var ytSheetSource by remember { mutableStateOf("loved") }
     var ytSheetLinkBucketId by remember { mutableStateOf<String?>(null) }
+    var traitTrack by remember { mutableStateOf<Recommendation?>(null) }
     var ytSheetDefaultName by remember { mutableStateOf("Music Finder — Loved") }
     var newPlaylistDialog by remember { mutableStateOf(false) }
     var pendingRemoveTrack by remember { mutableStateOf<Triple<com.brian.musicrec.core.Recommendation, String, String>?>(null) }
@@ -168,6 +171,7 @@ fun LibraryScreen(
                     listOf(
                         null to "All",
                         "love" to "Loved",
+                        "surprise_favorites" to "Surprise favorites",
                         "like" to "Liked",
                         "friends" to "Friends",
                         "meh" to "Meh",
@@ -330,6 +334,9 @@ fun LibraryScreen(
                                         BadgePill(pl, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                                     }
                                 }
+                                if (item.rating == "love" && DiscoveryTrait.entries.any { it.matches(r.tags) }) {
+                                    TextButton(onClick = { traitTrack = r }, contentPadding = PaddingValues(0.dp)) { Text("Keep a trait") }
+                                }
                             }
                             if (item.rating != "love") {
                                 IconButton(onClick = { vm.rateTrackDirectly(r, "love") }) {
@@ -350,6 +357,14 @@ fun LibraryScreen(
     }
 
     // Official YouTube / YouTube Music Push Bottom Sheet
+    traitTrack?.let { track ->
+        DiscoveryTraitDialog(track, onDismiss = { traitTrack = null }) { trait ->
+            traitTrack = null
+            vm.startDiscoveryDetour(track, trait)
+            onOpenDiscover()
+        }
+    }
+
     if (ytSheetOpen) {
         val linkedYtId = ytSheetLinkBucketId?.let { bid -> vm.buckets.firstOrNull { it.bucket.id == bid }?.bucket?.ytPlaylistId }.orEmpty()
         var source by remember(ytSheetSource) { mutableStateOf(ytSheetSource) }

@@ -114,7 +114,7 @@ class V08FeaturesTest {
         assertTrue(radioPeek.isNotEmpty())
         assertEquals(logsBefore, store.logCount()) // Still zero side effects!
 
-        val served = e.servePreparedWildcard(w1)
+        val served = e.servePreparedWildcard(w1)!!
         assertEquals(w1.rec.title, served.title)
         assertEquals(logsBefore + 1, store.logCount())
     }
