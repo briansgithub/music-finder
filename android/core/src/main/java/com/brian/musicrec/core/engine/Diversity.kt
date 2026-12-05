@@ -56,7 +56,13 @@ object Diversity {
     }
 
     /** "fresh" | "proven" | null (nothing available / fresh exhausted in fresh mode). */
-    fun chooseLane(pref: String, proven: List<Candidate>, fresh: List<Candidate>, history: List<Served>): String? = when (pref) {
+    fun chooseLane(
+        pref: String,
+        proven: List<Candidate>,
+        fresh: List<Candidate>,
+        history: List<Served>,
+        score: (Candidate) -> Double = { it.affinity },
+    ): String? = when (pref) {
         "fresh" -> if (fresh.isNotEmpty()) "fresh" else null
         "proven" -> if (proven.isNotEmpty()) "proven" else null
         else -> {
@@ -67,8 +73,8 @@ object Diversity {
             } else {
                 val nFresh = history.count { it.lane == "fresh" }
                 val shareAfter = (nFresh + 1).toDouble() / (history.size + 1)
-                val bestF = fresh.maxOf { it.affinity }
-                val bestP = proven.maxOf { it.affinity }
+                val bestF = fresh.maxOf(score)
+                val bestP = proven.maxOf(score)
                 if (shareAfter <= FRESH_CAP && bestF >= bestP - FRESH_GAP) "fresh" else "proven"
             }
         }

@@ -50,7 +50,7 @@ fun DailyPicksScreen(
     val ctx = LocalContext.current
     val previewState by vm.previewPlayer.state.collectAsState()
 
-    LaunchedEffect(vm.activeScope) {
+    LaunchedEffect(vm.activeScope, vm.recommendationCriteria) {
         if (!vm.useRemote) vm.loadDailyPicks()
     }
 

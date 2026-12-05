@@ -23,6 +23,9 @@ import com.brian.musicrec.core.Recommendation
 import com.brian.musicrec.core.RemoteMusicEngine
 import com.brian.musicrec.core.YtmHandoff
 import com.brian.musicrec.core.engine.ArchiveExporter
+import com.brian.musicrec.core.engine.CriteriaPreview
+import com.brian.musicrec.core.engine.CriterionStrength
+import com.brian.musicrec.core.engine.RecommendationCriteria
 import com.brian.musicrec.core.engine.DiscoveryMix
 import com.brian.musicrec.core.engine.DiscoveryPick
 import com.brian.musicrec.core.engine.DiscoveryTrait
@@ -76,7 +79,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var freshMinConfidence by mutableFloatStateOf(prefs.getFloat("fresh_min_confidence", 0.70f))
         private set
-    var freshExpand90 by mutableStateOf(prefs.getBoolean("fresh_expand_90", false))
+    private var freshExpand90 by mutableStateOf(prefs.getBoolean("fresh_expand_90", false))
         private set
     var lastfmKey by mutableStateOf(
         prefs.getString("lastfm_api_key", "")?.takeIf { it.isNotBlank() } ?: BuildConfig.LASTFM_API_KEY,
@@ -85,6 +88,13 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     var rec by mutableStateOf<Recommendation?>(null)
     var dials by mutableStateOf(DialState())
     var status by mutableStateOf("Ready")
+    var recommendationCriteria by mutableStateOf<RecommendationCriteria?>(null)
+        private set
+    var releaseRelaxation by mutableStateOf<ReleaseRelaxation?>(null)
+        private set
+
+    data class ReleaseRelaxation(val criteria: RecommendationCriteria, val count: Int)
+
     var discoveryMix by mutableStateOf(DiscoveryMix.OFF)
         private set
     var mixPosition by mutableIntStateOf(0)
@@ -255,13 +265,23 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { undo(forceContinuePreview = true) }
         }
         refreshBucketsAndSocial()
-        restoreSavedScope()
+        viewModelScope.launch { restoreSavedScope() }
         refreshSkipList()
-        QuickRateReceiver.onRatedFromNotification = {
+        QuickRateReceiver.onRatedFromNotification = { scope, advanced, next ->
             viewModelScope.launch {
                 invalidatePrefetch("notification quick-rate")
                 markDataDirtyAndSync()
-                loadNext()
+                if (!useRemote && scope == activeScope && advanced && !busy) {
+                    previewPlayer.stop(releaseSession = true)
+                    discoveryDetour = null
+                    discoveryNotice = null
+                    rec = next
+                    whyOpen = false
+                    refreshCurrentTrackBuckets(next)
+                    if (next == null) findReleaseRelaxation() else schedulePrefetch()
+                } else {
+                    schedulePrefetch()
+                }
                 loadHistory()
             }
         }
@@ -520,22 +540,14 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekPreview(fraction: Float) = previewPlayer.seekToFraction(fraction)
 
-    /** Toss in a completely random, unique song — instant (< 50 ms) from the 3-track preloaded Random queue! */
-    private fun takeQueuedWildcard(genres: List<String>?): LocalEngine.PreparedWildcard? = synchronized(randomQueueLock) {
-        val item = randomQueue.firstOrNull { w ->
-            genres == null || GenreTaxonomy.matchesTagSet(w.rec.tags.map { it.lowercase() }.toSet(), genres)
+    private suspend fun serveWildcard(): Recommendation? {
+        val queued = synchronized(randomQueueLock) {
+            randomQueue.removeFirstOrNull().also { randomQueueReadyCount = randomQueue.size }
         }
-        if (item != null) randomQueue.remove(item)
-        randomQueueReadyCount = randomQueue.size
-        item
-    }
-
-    private suspend fun serveWildcard(genres: List<String>? = null): Recommendation? {
-        val queued = takeQueuedWildcard(genres)
         return withContext(Dispatchers.IO) {
             val engine = localEngine()
             queued?.let { engine.servePreparedWildcard(it) }
-                ?: engine.prepareWildcard(enabledGenres = genres)?.let { engine.servePreparedWildcard(it) }
+                ?: engine.prepareWildcard()?.let { engine.servePreparedWildcard(it) }
         }
     }
 
@@ -577,15 +589,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun chooseDiscoveryMix(mix: DiscoveryMix) {
-        if (useRemote || busy || discoveryMix == mix) return
-        discoveryMix = mix
-        mixPosition = 0
-        discoveryUndo.clear()
-        invalidatePrefetch("discovery mix")
-        schedulePrefetch()
-    }
-
     fun startDiscoveryDetour(anchor: Recommendation, trait: DiscoveryTrait? = null) = viewModelScope.launch {
         if (useRemote || busy) return@launch
         settleJob?.join()
@@ -610,8 +613,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun nextDiscoverCard(): Pair<Recommendation?, String?> {
-        val lane = dials.lane.ifBlank { "auto" }
-        val genres = dials.enabledGenres
+        val lane = if (useRemote) dials.lane.ifBlank { "auto" } else "auto"
+        val genres = if (useRemote) dials.enabledGenres else null
         var message: String? = null
         val turn = DiscoveryTurn(mixPosition, discoveryDetour)
         val detour = discoveryDetour
@@ -637,8 +640,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val kind = if (!useRemote && radioLabel.isEmpty()) discoveryMix.picks.getOrNull(mixPosition) else null
         val pick = when {
             kind == null -> null
-            kind == DiscoveryPick.WILDCARD && lane != "fresh" -> serveWildcard(genres)
-            kind == DiscoveryPick.WILDCARD -> null
+            kind == DiscoveryPick.WILDCARD -> serveWildcard()
             else -> withContext(Dispatchers.IO) { localEngine().nextDiscoveryPick(lane, genres, kind) }
         }
         val next = pick ?: withContext(Dispatchers.IO) { engine().next(lane, genres) }
@@ -915,6 +917,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         busy = true
         status = "Loading…"
         discoveryNotice = null
+        releaseRelaxation = null
         try {
             val (r, discoveryMessage) = nextDiscoverCard()
             discoveryNotice = discoveryMessage
@@ -934,6 +937,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 "No fresh releases left in the ${it["fresh_days"]}-day window (after filters)." +
                     if (it["can_expand"] == true) " You can widen it to 90 days — those cards are labeled “fresh (90-day)”." else ""
             }
+            if (r == null && !useRemote) findReleaseRelaxation()
             invalidatePrefetch("new card loaded")
             schedulePrefetch()
             maybeTriggerLowWaterRefill()
@@ -1225,9 +1229,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadDailyPicks() = viewModelScope.launch {
         if (useRemote) { dailyPicks = emptyList(); return@launch }
+        val scope = activeScope
+        val criteria = recommendationCriteria
         dailyLoading = true
         try {
-            dailyPicks = withContext(Dispatchers.IO) { localEngine().dailyPicks(25, dials.enabledGenres) }
+            val picks = withContext(Dispatchers.IO) { localEngine().dailyPicks() }
+            if (!useRemote && activeScope == scope && recommendationCriteria == criteria) dailyPicks = picks
         } catch (e: Exception) {
             DebugLog.error("dailyPicks failed", e)
         } finally {
@@ -1285,8 +1292,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         DebugLog.info("engine mode -> ${if (on) "remote $baseUrl" else "on-device"}")
         rec = null
         undoDepth = if (on) 0 else localEngine().undoDepth()
-        refreshDials()
-        loadNext()
+        viewModelScope.launch {
+            if (!on) restoreSavedScope()
+            refreshDials().join()
+            loadNext()
+        }
     }
 
     fun saveUrl() = prefs.edit().putString("remote_url", baseUrl).apply()
@@ -1342,16 +1352,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setExpand90(on: Boolean) {
-        invalidatePrefetch("fresh window")
-        freshExpand90 = on
-        prefs.edit().putBoolean("fresh_expand_90", on).apply()
-        if (!useRemote) viewModelScope.launch(Dispatchers.IO) {
-            localEngine().freshExpandDays = if (on) 90 else null
-        }
-    }
-
-    fun expandFreshAndRetry() { setExpand90(true); freshExhausted = null; loadNext() }
 
     fun saveLastfmKey(v: String) {
         lastfmKey = v.trim().ifBlank { BuildConfig.LASTFM_API_KEY }
@@ -1622,40 +1622,92 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         refreshCurrentTrackBuckets(rec)
     }
 
-    private fun restoreSavedScope() {
+    private suspend fun restoreSavedScope() {
         if (useRemote) return
         val savedKey = prefs.getString("active_scope_key", "global") ?: "global"
         val savedLabel = prefs.getString("active_scope_label", "Global") ?: "Global"
-        if (savedKey == "global") return
-        viewModelScope.launch {
-            val resolved: Pair<LocalEngine.FeedScope, String> = withContext(Dispatchers.IO) {
-                val e = localEngine()
-                when {
-                    savedKey.startsWith("bucket:") -> {
-                        val bid = savedKey.removePrefix("bucket:")
-                        val b = e.listBuckets(includeSocial = false).firstOrNull { it.bucket.id == bid }
-                        if (b != null) LocalEngine.FeedScope.Bucket(bid) to b.bucket.name
-                        else LocalEngine.FeedScope.Global to "Global"
-                    }
-                    savedKey.startsWith("social:") -> {
-                        val parts = savedKey.split(':')
-                        val pid = parts.getOrNull(1).orEmpty()
-                        val blend = parts.getOrNull(2) == "blend"
-                        val peer = e.socialPeers().firstOrNull { it.peerId == pid }
-                        if (peer != null) LocalEngine.FeedScope.SocialFriend(pid, blend) to savedLabel
-                        else LocalEngine.FeedScope.Global to "Global"
-                    }
-                    else -> LocalEngine.FeedScope.Global to "Global"
-                }
+        val (scope, criteria) = withContext(Dispatchers.IO) {
+            val engine = localEngine()
+            val resolved = engine.resolveFeedScope(savedKey)
+            engine.activeScope = resolved
+            resolved to engine.recommendationCriteria()
+        }
+        if (useRemote) return
+        activeScope = scope
+        activeScopeLabel = if (scope is LocalEngine.FeedScope.Global) "Global" else savedLabel
+        recommendationCriteria = criteria
+    }
+
+    private fun invalidateCriteriaQueues() {
+        invalidatePrefetch("recommendation criteria")
+        randomTopUpJob?.cancel()
+        randomTopUpJob = null
+        synchronized(randomQueueLock) {
+            randomQueue.clear()
+            randomQueueReadyCount = 0
+        }
+        radioWarmupJob?.cancel()
+        radioWarmupKey = ""
+        radioWarmupRecs = emptyList()
+        radioWarmedForCurrent = false
+        releaseRelaxation = null
+    }
+
+    suspend fun previewCriteria(scope: LocalEngine.FeedScope, draft: RecommendationCriteria): CriteriaPreview =
+        withContext(Dispatchers.IO) { localEngine().previewRecommendationCriteria(scope, draft) }
+
+    suspend fun previewReleaseRelaxation(scope: LocalEngine.FeedScope, criteria: RecommendationCriteria): ReleaseRelaxation? {
+        if (criteria.releaseStrength != CriterionStrength.MUST_MATCH) return null
+        for (window in criteria.releaseWindow.widerWindows()) {
+            val draft = criteria.copy(releaseWindow = window)
+            val count = previewCriteria(scope, draft).count
+            if (count > 0) return ReleaseRelaxation(draft, count)
+        }
+        return null
+    }
+
+    private suspend fun findReleaseRelaxation() {
+        val criteria = recommendationCriteria ?: return
+        val scope = activeScope
+        val suggestion = previewReleaseRelaxation(scope, criteria)
+        if (rec == null && scope == activeScope && recommendationCriteria == criteria) {
+            releaseRelaxation = suggestion
+        }
+    }
+
+    fun applyRecommendationCriteria(
+        scope: LocalEngine.FeedScope,
+        draft: RecommendationCriteria,
+        mix: DiscoveryMix = discoveryMix,
+        onApplied: () -> Unit = {},
+    ) = viewModelScope.launch {
+        if (useRemote || busy || scope != activeScope) return@launch
+        settleJob?.join()
+        if (useRemote || busy || scope != activeScope) return@launch
+        busy = true
+        try {
+            val saved = withContext(Dispatchers.IO) { localEngine().saveRecommendationCriteria(scope, draft) }
+            if (!saved) return@launch
+            recommendationCriteria = draft
+            if (discoveryMix != mix) {
+                discoveryMix = mix
+                mixPosition = 0
             }
-            activeScope = resolved.first
-            activeScopeLabel = resolved.second
-            withContext(Dispatchers.IO) { localEngine().activeScope = resolved.first }
+            discoveryUndo.clear()
+            invalidateCriteriaQueues()
+            dailyPicks = emptyList()
+            onApplied()
+            loadNext().join()
+        } catch (e: Exception) {
+            discoveryNotice = "Couldn't save recommendation criteria."
+            DebugLog.error("save recommendation criteria", e)
+        } finally {
+            busy = false
         }
     }
 
     fun switchScope(scope: LocalEngine.FeedScope, label: String) = viewModelScope.launch {
-        if (useRemote) return@launch
+        if (useRemote || busy || recommendationCriteria == null) return@launch
         discoveryDetour = null
         discoveryUndo.clear()
         mixPosition = 0
@@ -1665,9 +1717,20 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             .putString("active_scope_key", scope.key())
             .putString("active_scope_label", label)
             .apply()
-        invalidatePrefetch("scope → $label")
-        withContext(Dispatchers.IO) { localEngine().activeScope = scope }
-        loadNext()
+        invalidateCriteriaQueues()
+        recommendationCriteria = null
+        busy = true
+        try {
+            recommendationCriteria = withContext(Dispatchers.IO) {
+                val engine = localEngine()
+                engine.activeScope = scope
+                engine.recommendationCriteria()
+            }
+            dailyPicks = emptyList()
+            loadNext().join()
+        } finally {
+            busy = false
+        }
         if (scope is LocalEngine.FeedScope.Bucket && allowOnlineLookup && LocalEngineHolder.isOnline(getApplication())) {
             viewModelScope.launch(Dispatchers.IO) {
                 val rep = runCatching { localEngine().refillForBucket(scope.bucketId, maxNew = 35) }.getOrNull()
@@ -1705,6 +1768,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         if ((activeScope as? LocalEngine.FeedScope.Bucket)?.bucketId == bucketId) {
             activeScope = LocalEngine.FeedScope.Global
             activeScopeLabel = "Global"
+            invalidateCriteriaQueues()
+            recommendationCriteria = withContext(Dispatchers.IO) { localEngine().recommendationCriteria() }
             prefs.edit().putString("active_scope_key", "global").putString("active_scope_label", "Global").apply()
         }
         refreshBucketsAndSocial()

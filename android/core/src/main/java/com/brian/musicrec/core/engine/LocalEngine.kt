@@ -193,6 +193,51 @@ class LocalEngine(
             }
         }
 
+    private var defaultCriteria: RecommendationCriteria? = null
+    private val criteriaByScope = mutableMapOf<String, RecommendationCriteria>()
+
+    @Synchronized
+    fun initializeRecommendationCriteria(legacy: RecommendationCriteria) {
+        val migrationKey = "recommendation_criteria_migration"
+        defaultCriteria = RecommendationCriteria.fromJson(store.meta(migrationKey)) ?: legacy.also {
+            store.setMeta(migrationKey, it.toJson())
+        }
+        builtFor = null
+        invalidatePrefetch("initialize recommendation criteria")
+    }
+
+    @Synchronized
+    fun recommendationCriteria(): RecommendationCriteria? {
+        val scope = activeScope.key()
+        return criteriaByScope[scope] ?: RecommendationCriteria.fromJson(store.meta("recommendation_criteria:$scope"))
+            ?.also { criteriaByScope[scope] = it } ?: defaultCriteria
+    }
+
+    @Synchronized
+    fun saveRecommendationCriteria(scope: FeedScope, criteria: RecommendationCriteria): Boolean {
+        if (scope != activeScope) return false
+        store.setMeta("recommendation_criteria:${scope.key()}", criteria.toJson())
+        criteriaByScope[scope.key()] = criteria
+        builtFor = null
+        invalidatePrefetch("recommendation criteria")
+        return true
+    }
+
+    @Synchronized
+    fun resolveFeedScope(key: String): FeedScope = when {
+        key.startsWith("bucket:") -> {
+            val id = key.removePrefix("bucket:")
+            if (store.buckets().any { it.id == id && it.ownerId == "self" }) FeedScope.Bucket(id) else FeedScope.Global
+        }
+        key.startsWith("social:") -> {
+            val rest = key.removePrefix("social:")
+            val id = rest.substringBeforeLast(':')
+            if (store.socialPeers().any { it.peerId == id }) FeedScope.SocialFriend(id, rest.endsWith(":blend"))
+            else FeedScope.Global
+        }
+        else -> FeedScope.Global
+    }
+
     data class BucketSummary(
         val bucket: BucketRow,
         val trackCount: Int,
@@ -209,6 +254,8 @@ class LocalEngine(
         val cand: Candidate,
         val styleLabel: String,
         val rec: Recommendation,
+        internal val scope: FeedScope,
+        internal val criteria: RecommendationCriteria?,
     ) {
         val key: String get() = cand.key()
     }
@@ -363,8 +410,11 @@ class LocalEngine(
         excludeStyles: Set<String> = emptySet(),
         enabledGenres: List<String>? = null,
     ): PreparedWildcard? {
-        val styles = if (enabledGenres == null) RandomExplorer.STYLE_TAXONOMY else
-            RandomExplorer.STYLE_TAXONOMY.filter { GenreTaxonomy.matchesTagSet(setOf(it), enabledGenres) }
+        val (scope, criteria) = synchronized(this) { activeScope to recommendationCriteria() }
+        val evaluator = criteria?.takeIf { it.hasRules }?.evaluator(today())
+        val requiredGenres = criteria?.requiredGenres ?: enabledGenres.takeIf { criteria == null }?.toSet()
+        val styles = if (requiredGenres == null) RandomExplorer.STYLE_TAXONOMY else
+            RandomExplorer.STYLE_TAXONOMY.filter { GenreTaxonomy.matchesTagSet(setOf(it), requiredGenres) }
         val (ratedTags, friends, localTracks) = synchronized(this) {
             val counts = HashMap<String, Int>()
             for (j in personalJudgments()) {
@@ -377,17 +427,20 @@ class LocalEngine(
             }
             val blocked = store.blockedKeys() + familiarKeys() + excludeKeys
             val videos = store.blockedVideoIds()
-            val catalog = (store.candidates("proven") + store.candidates("fresh")).distinctBy { it.key() }
-                .filterNot { Originality.isBlocked(it, blocked, videos) }
-            val eligible = CandidateQuality.apply(catalog, session, enabledGenres?.toSet()).kept
+            val proven = store.candidates("proven")
+            val catalog = (if (criteria?.provenOnly == true) proven else proven + store.candidates("fresh"))
+                .distinctBy { it.key() }.filterNot { Originality.isBlocked(it, blocked, videos) }
+            val eligible = CandidateQuality.apply(catalog, session, enabledGenres.takeIf { criteria == null }?.toSet()).kept
+                .filter { evaluator?.evaluate(it)?.eligible != false }
             Triple(counts, overlappingFriends(), eligible)
         }
-        val fetched = if (netAvailable) {
+        val fetched = if (netAvailable && criteria?.provenOnly != true) {
             runCatching {
                 RandomExplorer.fetchWildcard(
                     store, queue, enricher, ratedTags, lastfmApiKey.trim(), random,
                     excludeKeys = synchronized(this) { excludeKeys + familiarKeys() + session.blockedKeys },
                     excludeStyles = excludeStyles, styles = styles, friendLoves = friends, localTracks = localTracks,
+                    evaluator = evaluator,
                 )
             }.onFailure { log("prepareWildcard failed: ${it.message}") }.getOrNull()
         } else null
@@ -401,11 +454,17 @@ class LocalEngine(
                     style !in excludeStyles && localTracks.any { RandomExplorer.hasStyle(it, style) }
                 }
                 val style = available.takeIf { it.isNotEmpty() }
-                    ?.let { RandomExplorer.pickUnexploredStyle(ratedTags, random, styles = it) }
+                    ?.let { choices ->
+                        RandomExplorer.pickUnexploredStyle(ratedTags, random, styles = choices) { style ->
+                            val bestBonus = localTracks.asSequence().filter { RandomExplorer.hasStyle(it, style) }
+                                .maxOfOrNull { evaluator?.evaluate(it)?.bonus ?: 0.0 } ?: 0.0
+                            1.0 + 5.0 * bestBonus
+                        }
+                    }
                 val inStyle = if (style == null) localTracks else localTracks.filter { RandomExplorer.hasStyle(it, style) }
                 val endorsed = inStyle.filter { it.key() in friends }
                 val pick = (if (endorsed.isNotEmpty() && random.nextBoolean()) endorsed.random(random)
-                    else RandomExplorer.pickStandout(inStyle, random)).deepCopy()
+                    else RandomExplorer.pickStandout(inStyle, random, evaluator)).deepCopy()
                 val label = style ?: pick.tags.firstOrNull() ?: "local catalog"
                 pick.why = friends[pick.key()]?.let {
                     "Exploring $label. Loved by $it, who shares some of your favorites."
@@ -428,13 +487,17 @@ class LocalEngine(
             val res = runCatching { resolver.resolve(cand.artist, cand.title, candVid, allowNetworkLookup = true, deezerTrackId = dzId, itunesUrl = itUrl) }.getOrNull()
             if (res != null && res.ok && res.videoId.length == 11) withVideo(enrichedRec, res.videoId, res.source) else enrichedRec
         } else enrichedRec
-        return PreparedWildcard(cand, styleLabel, withVid)
+        return PreparedWildcard(cand, styleLabel, withVid, scope, criteria)
     }
 
     /** Serve a previously prepared wildcard immediately (< 2 ms). */
     @Synchronized
     fun servePreparedWildcard(w: PreparedWildcard): Recommendation? {
+        val criteria = recommendationCriteria()
+        if (w.scope != activeScope || w.criteria != criteria) return null
         val cand = w.cand.deepCopy()
+        val evaluator = criteria?.evaluator(today())
+        if (evaluator?.evaluate(cand)?.eligible == false) return null
         val blocked = store.blockedKeys() + familiarKeys()
         if (Originality.isBlocked(cand, blocked, store.blockedVideoIds()) ||
             CandidateQuality.apply(listOf(cand), session, null).kept.isEmpty()
@@ -454,6 +517,7 @@ class LocalEngine(
         return w.rec.copy(
             affinity = cand.affinity,
             selection = cand.selection,
+            criteriaDetails = evaluator?.explanation(cand).orEmpty(),
             matchLabel = "Random · ${w.styleLabel}",
             laneLabel = "random",
             slot = "wildcard",
@@ -488,7 +552,7 @@ class LocalEngine(
             .filter { it.key() != seedKey }
             .sortedByDescending { c ->
                 val rb = radioBoostFor(c, tempSeed)
-                c.affinity + rb * 2.0 + 0.1 * kotlin.math.tanh(c.score / 4.0)
+                c.selection + rb * 2.0
             }
             .take(count)
         return pool.map { c -> toRecommendation(c, observe = false, slot = "radio", allowNetwork = false) }
@@ -559,17 +623,20 @@ class LocalEngine(
     private fun ensurePool(
         genre: String = "", adventurous: Boolean = false, obscurity: Double = 0.0,
         recency: String = "any", dials: DialSet?, force: Boolean = false,
-    ) {
+        draft: RecommendationCriteria? = null,
+    ): Pair<List<Candidate>, List<Candidate>>? {
         val scope = activeScope
+        val criteria = draft ?: recommendationCriteria()
+        val day = today()
+        val evaluator = criteria?.evaluator(day)
         val dialKey = listOf(
             dials?.filters?.toSortedMap()?.toList(), dials?.targets?.toSortedMap()?.toList(),
             dials?.preset ?: "", dials?.enabledGenresKey(),
-            Py.round(discoveryBias, 2), radioSeed?.label ?: "", scope.key(),
+            Py.round(discoveryBias, 2), radioSeed?.label ?: "", scope.key(), criteria, day,
         )
         val key = listOf(genre, adventurous, Py.round(obscurity, 2), recency, dialKey)
-        if (!force && builtFor == key && (cacheProven.isNotEmpty() || cacheFresh.isNotEmpty())) return
-        learning.ensurePriors()
-        val day = today()
+        if (draft == null && !force && builtFor == key && (cacheProven.isNotEmpty() || cacheFresh.isNotEmpty())) return null
+        if (draft == null) learning.ensurePriors()
         val blocked: Set<String>
         val blockedVids: Set<String>
         when (scope) {
@@ -597,22 +664,23 @@ class LocalEngine(
         val freshRawAll = allFresh.filter { !Originality.isBlocked(it, excluded, blockedVids) }
         var provenRaw = provenRawAll
         var freshRaw = freshRawAll
-        val enabled = dials?.enabledGenres
+        val enabled = dials?.enabledGenres.takeIf { criteria == null }
         val qp = CandidateQuality.apply(provenRaw, session, enabled)
         val qf = CandidateQuality.apply(freshRaw, session, enabled)
-        provenRaw = qp.kept
-        freshRaw = qf.kept
+        provenRaw = qp.kept.filter { evaluator?.evaluate(it)?.eligible != false }
+        freshRaw = if (criteria?.provenOnly == true) emptyList()
+            else qf.kept.filter { evaluator?.evaluate(it)?.eligible != false }
         if (recency.isNotEmpty() && recency != "any") {
             provenRaw = Lanes.applyRecency(provenRaw, recency, day)
             freshRaw = Lanes.applyRecency(freshRaw, recency, day)
         }
         val cluster = Clusters.assign(if (genre.isNotEmpty()) listOf(genre) else emptyList(), "", "")
         val artistW = learning.artistWeights() // Dislike down-weights (soft score penalty)
-        val wProven = learning.sampleWeights("proven", cluster, random) + artistW
-        val wFresh = learning.sampleWeights("fresh", cluster, random) + artistW
+        val weightRandom = if (draft == null) random else kotlin.random.Random(0)
+        val wProven = learning.sampleWeights("proven", cluster, weightRandom, initializePriors = draft == null) + artistW
+        val wFresh = learning.sampleWeights("fresh", cluster, weightRandom, initializePriors = draft == null) + artistW
         val freshDays = freshExpandDays ?: EngineConfig.FRESH_DAYS
         val (m, scopeCentroid, bucketProfile) = buildModelForScope(scope, provenRawAll + freshRawAll, artistW)
-        model = m
 
         // When inside a playlist with training data, gate & heavily bias candidates toward THAT playlist's taste
         // so unrelated global tracks never bleed in, while Global remains holistic across all training data.
@@ -646,8 +714,18 @@ class LocalEngine(
             } else 0.0
             maxOf(rb, sb)
         }
-        cacheProven = Affinity.rank(m, proven, vibeFn = vibeFn, radioFn = radioFn)
-        cacheFresh = Affinity.rank(m, fresh, vibeFn = vibeFn, radioFn = radioFn)
+        fun rank(pool: List<Candidate>): List<Candidate> {
+            val ranked = Affinity.rank(m, pool, vibeFn = vibeFn, radioFn = radioFn)
+            if (evaluator == null) return ranked
+            ranked.forEach { it.selection += evaluator.evaluate(it).bonus }
+            return ranked.sortedWith(compareByDescending<Candidate> { it.selection }.thenByDescending { it.confidence })
+        }
+        val rankedProven = rank(proven)
+        val rankedFresh = rank(fresh)
+        if (draft != null) return rankedProven to rankedFresh
+        model = m
+        cacheProven = rankedProven
+        cacheFresh = rankedFresh
         lastFilterStats = mapOf(
             "proven" to ps, "fresh" to fs, "quality" to mapOf("proven" to qp.stats, "fresh" to qf.stats),
             "funnel" to mapOf(
@@ -659,9 +737,32 @@ class LocalEngine(
         )
         builtFor = key
         log("pool rebuilt: proven=${cacheProven.size} fresh=${cacheFresh.size} (fresh window $freshDays d) funnel=${lastFilterStats["funnel"]}")
+        return null
     }
 
-    /** `Recommender.next` */
+    @Synchronized
+    fun previewRecommendationCriteria(scope: FeedScope, draft: RecommendationCriteria): CriteriaPreview {
+        if (scope != activeScope) return CriteriaPreview(emptyList(), 0)
+        val (proven, fresh) = checkNotNull(ensurePool(dials = requestDials("auto", null), draft = draft))
+        val combined = if (draft.provenOnly) proven else proven + fresh
+        val eligible = combined.sortedByDescending { it.selection }.distinctBy { it.key() }
+        val evaluator = draft.evaluator(today())
+        return CriteriaPreview(
+            eligible.take(3).map { CriteriaPreviewTrack(it.artist, it.title, evaluator.explanation(it)) },
+            eligible.size,
+        )
+    }
+
+    private fun chooseRecommendationLane(
+        lane: String, proven: List<Candidate>, fresh: List<Candidate>, served: List<Diversity.Served>,
+    ): String? {
+        val evaluator = recommendationCriteria()?.takeIf { it.hasRules }?.evaluator(today())
+        return Diversity.chooseLane(lane, proven, fresh, served) {
+            it.affinity + (evaluator?.evaluate(it)?.bonus ?: 0.0)
+        }
+    }
+
+    /** Recommender.next */
     @Synchronized
     fun nextCandidate(
         lane: String = "auto", genre: String = "", adventurous: Boolean = false,
@@ -670,7 +771,7 @@ class LocalEngine(
         val lanePref = if (dials != null && dials.lane.isNotEmpty() && dials.lane != "auto") dials.lane else lane
         ensurePool(genre, adventurous, obscurity, recency, dials)
         lastExhaustion = null
-        val chosen = Diversity.chooseLane(lanePref, cacheProven, cacheFresh, history)
+        val chosen = chooseRecommendationLane(lanePref, cacheProven, cacheFresh, history)
         if (chosen == null) {
             if (lanePref == "fresh") {
                 @Suppress("UNCHECKED_CAST")
@@ -729,13 +830,14 @@ class LocalEngine(
         }
         val proven = cacheProven.filter(eligible)
         val fresh = cacheFresh.filter(eligible)
-        val chosen = Diversity.chooseLane(dials.lane, proven, fresh, history) ?: return null
+        val chosen = chooseRecommendationLane(dials.lane, proven, fresh, history) ?: return null
         val pool = if (chosen == "fresh") fresh else proven
         val pick = if (seed != null || kind == DiscoveryPick.BRIDGE) {
-            val ordered = if (seed == null) pool else pool.sortedByDescending { radioBoostFor(it, seed) }
+            val ordered = if (seed == null) pool else pool.sortedByDescending { it.selection + radioBoostFor(it, seed) }
             Diversity.pick(ordered, history, m.stats, m.knownArtists)
         } else {
-            val closest = pool.sortedByDescending { it.affinity }
+            val evaluator = recommendationCriteria()?.evaluator(today())
+            val closest = pool.sortedByDescending { it.affinity + (evaluator?.evaluate(it)?.bonus ?: 0.0) }
             val recent = history.takeLast(Diversity.ARTIST_SPACING - 1).map { it.artistKey }.toSet()
             val c = closest.firstOrNull { Affinity.artistKey(it.artist) !in recent } ?: closest.first()
             Diversity.Pick(c, "close", 0.0, Affinity.artistKey(c.artist) in recent)
@@ -794,10 +896,8 @@ class LocalEngine(
     /** `GET /next` — `enabledGenres` null = use session dials; else OR-include allow-list for this call. */
     @Synchronized
     fun next(lane: String = "auto", enabledGenres: List<String>? = null): Recommendation? {
-        var dials = sessionDials
-        if (lane.isNotEmpty() && lane != "auto") dials = dials.withLane(lane)
-        if (enabledGenres != null) dials = dials.copy(enabledGenres = enabledGenres.map { it.trim() }.filter { it.isNotEmpty() }.toSet())
-        val c = nextCandidate(lane = lane, dials = dials) ?: return null
+        val dials = requestDials(lane, enabledGenres)
+        val c = nextCandidate(lane = dials.lane, dials = dials) ?: return null
         val rec = toRecommendation(c)
         prefetchVideoIds()
         return rec
@@ -815,7 +915,7 @@ class LocalEngine(
     @Synchronized
     fun peekUpcoming(count: Int = 2, lane: String = "auto", enabledGenres: List<String>? = null): List<Recommendation> {
         val dials = requestDials(lane, enabledGenres)
-        val lanePref = if (dials.lane.isNotEmpty() && dials.lane != "auto") dials.lane else lane
+        val lanePref = dials.lane
         ensurePool(dials = dials)
         val m = model ?: return emptyList()
         var cp = cacheProven.toList()
@@ -823,7 +923,7 @@ class LocalEngine(
         val simHistory = history.toMutableList()
         val out = ArrayList<Recommendation>(count)
         repeat(count) {
-            val chosen = Diversity.chooseLane(lanePref, cp, cf, simHistory) ?: return out
+            val chosen = chooseRecommendationLane(lanePref, cp, cf, simHistory) ?: return out
             val pool = if (chosen == "fresh") cf else cp
             val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
             val pk = Diversity.pick(pool, simHistory, m.stats, m.knownArtists, topK = topK) ?: return out
@@ -976,6 +1076,10 @@ class LocalEngine(
     ) { val key: String get() = pick.cand.key() }
 
     private fun requestDials(lane: String, enabledGenres: List<String>?): DialSet {
+        val criteria = recommendationCriteria()
+        if (criteria != null) {
+            return sessionDials.copy(lane = if (criteria.provenOnly) "proven" else "auto", enabledGenres = null)
+        }
         var dials = sessionDials
         if (lane.isNotEmpty() && lane != "auto") dials = dials.withLane(lane)
         if (enabledGenres != null) dials = dials.copy(enabledGenres = enabledGenres.map { it.trim() }.filter { it.isNotEmpty() }.toSet())
@@ -993,9 +1097,9 @@ class LocalEngine(
         val t0 = System.nanoTime()
         val pre = synchronized(this) {
             val dials = requestDials(lane, enabledGenres)
-            val lanePref = if (dials.lane.isNotEmpty() && dials.lane != "auto") dials.lane else lane
+            val lanePref = dials.lane
             ensurePool(dials = dials)
-            val chosen = Diversity.chooseLane(lanePref, cacheProven, cacheFresh, history) ?: return null
+            val chosen = chooseRecommendationLane(lanePref, cacheProven, cacheFresh, history) ?: return null
             val m = model ?: return null
             val pool = if (chosen == "fresh") cacheFresh else cacheProven
             val topK = if (m.bucketMode) minOf(20, pool.size) else Diversity.TOP_K
@@ -1016,6 +1120,7 @@ class LocalEngine(
         return when {
             p.gen != stateGen -> "state changed (undo / dials / import / settings / friends / radio)"
             p.requestKey != requestKey(lane, dials) -> "lane or chips changed"
+            recommendationCriteria()?.evaluator(today())?.evaluate(c)?.eligible == false -> "recommendation criteria"
             p.historySize != history.size -> "another card was served"
             history.any { it.key == c.key() } -> "already served"
             Originality.isBlocked(c, store.blockedKeys() + familiarKeys(), store.blockedVideoIds()) -> "blocked"
@@ -1224,6 +1329,7 @@ class LocalEngine(
             artworkUrl = c.externalIds["artwork_url"] ?: "",
             previewUrl = c.previewUrl, deezerTrackId = dzId,
             isKnownArtist = known, relatedToArtists = c.relatedToArtists,
+            criteriaDetails = recommendationCriteria()?.evaluator(today())?.explanation(c).orEmpty(),
         )
     }
 

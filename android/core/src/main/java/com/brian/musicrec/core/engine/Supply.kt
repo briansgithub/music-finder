@@ -1072,12 +1072,13 @@ object RandomExplorer {
         random: kotlin.random.Random,
         excludeStyles: Set<String> = emptySet(),
         styles: List<String> = STYLE_TAXONOMY,
+        styleWeight: (String) -> Double = { 1.0 },
     ): String {
         val excl = excludeStyles.map { Py.casefold(it) }.toSet()
         val pool = styles.filter { Py.casefold(it) !in excl }.ifEmpty { styles }
         val weights = pool.map { style ->
             val seen = ratedTagCounts[Py.casefold(style)] ?: 0
-            1.0 / (1.0 + seen * 2.0)
+            styleWeight(style) / (1.0 + seen * 2.0)
         }
         val total = weights.sum()
         var r = random.nextDouble() * total
@@ -1101,6 +1102,7 @@ object RandomExplorer {
         styles: List<String> = STYLE_TAXONOMY,
         friendLoves: Map<String, String> = emptyMap(),
         localTracks: List<Candidate> = emptyList(),
+        evaluator: CriteriaEvaluator? = null,
     ): Pair<Candidate, String>? {
         if (styles.isEmpty()) return null
         val blocked = store.blockedKeys() + excludeKeys
@@ -1109,7 +1111,7 @@ object RandomExplorer {
         val tried = HashSet<String>(excludeStyles.map { Py.casefold(it) })
 
         repeat(3) {
-            val style = pickUnexploredStyle(ratedTagCounts, random, tried, styles)
+            val style = pickUnexploredStyle(ratedTagCounts, random, tried, styles) { evaluator?.styleWeight(it) ?: 1.0 }
             if (!tried.add(Py.casefold(style))) return@repeat
             val endorsed = localTracks.filter { it.key() in friendLoves && hasStyle(it, style) }
             if (endorsed.isNotEmpty() && random.nextBoolean()) {
@@ -1127,7 +1129,7 @@ object RandomExplorer {
                 val artist = o["artist"].str("name")
                 val alb = o["album"] as? JsonObject
                 val artUrl = alb.str("cover_big").ifEmpty { alb.str("cover_medium") }
-                val ext = linkedMapOf<String, String>()
+                val ext = linkedMapOf("wildcard_metadata" to "1")
                 val trId = o.str("id")
                 if (trId.isNotEmpty()) ext["deezer_track"] = trId
                 val arId = o["artist"].str("id")
@@ -1138,7 +1140,6 @@ object RandomExplorer {
                     title = title,
                     album = alb.str("title"),
                     sourceSignals = linkedMapOf("wildcard" to 1.0, "deezer" to 0.7),
-                    tags = Refill.cleanCrowdTags(listOf(style)),
                     popularity = o.dbl("rank"),
                     externalIds = ext,
                     previewUrl = o.str("preview"),
@@ -1155,7 +1156,7 @@ object RandomExplorer {
                 for (e in arrOf(parse(itBody)?.get("results"))) {
                     val o = e as? JsonObject ?: continue
                     val art = o.str("artworkUrl100").replace("100x100bb", "600x600bb")
-                    val ext = linkedMapOf<String, String>()
+                    val ext = linkedMapOf("wildcard_metadata" to "1")
                     if (art.isNotEmpty()) ext["artwork_url"] = art
                     val tvu = o.str("trackViewUrl")
                     if (tvu.isNotEmpty()) ext["itunes_url"] = tvu
@@ -1166,7 +1167,7 @@ object RandomExplorer {
                         album = o.str("collectionName"),
                         releaseDate = o.str("releaseDate").take(10),
                         sourceSignals = linkedMapOf("wildcard" to 1.0),
-                        tags = Refill.cleanCrowdTags(listOf(style, genreTag)),
+                        tags = Refill.cleanCrowdTags(listOf(genreTag)),
                         externalIds = ext,
                         previewUrl = o.str("previewUrl"),
                     )
@@ -1175,10 +1176,15 @@ object RandomExplorer {
             }
 
             if (candidates.isNotEmpty()) {
-                val chosen = pickStandout(candidates, random)
-                runCatching { enricher.enrichCandidate(chosen, lastfmKey) }
-                chosen.tags = (chosen.tags + style).distinct()
-                CandidateQuality.stampClusterTags(chosen)
+                val shortlist = if (evaluator == null) listOf(pickStandout(candidates, random))
+                    else standoutTracks(candidates, evaluator).take(3)
+                val verified = shortlist.mapNotNull { track ->
+                    runCatching { enricher.enrichCandidate(track, lastfmKey) }
+                    CandidateQuality.stampClusterTags(track)
+                    track.takeIf { evaluator?.evaluate(it)?.eligible != false }
+                }
+                if (verified.isEmpty()) return@repeat
+                val chosen = pickStandout(verified, random, evaluator)
                 val friend = friendLoves[chosen.key()]
                 chosen.why = when {
                     friend != null -> "Exploring $style. Loved by $friend, who shares some of your favorites."
@@ -1194,12 +1200,20 @@ object RandomExplorer {
     fun hasStyle(track: Candidate, style: String): Boolean =
         GenreTaxonomy.matchesTagSet((track.tags + track.cluster).map { Py.casefold(it) }.toSet(), listOf(style))
 
-    fun pickStandout(tracks: List<Candidate>, random: kotlin.random.Random): Candidate =
-        tracks.distinctBy { it.key() }
-            .sortedWith(compareByDescending<Candidate> { it.previewUrl.isNotBlank() }
-                .thenByDescending { it.popularity ?: -1.0 })
+    private fun standoutTracks(tracks: List<Candidate>, evaluator: CriteriaEvaluator?): List<Candidate> =
+        tracks.distinctBy { it.key() }.sortedWith(
+            compareByDescending<Candidate> { evaluator?.evaluate(it)?.bonus ?: 0.0 }
+                .thenByDescending { it.previewUrl.isNotBlank() }
+                .thenByDescending { it.popularity ?: -1.0 },
+        )
+
+    fun pickStandout(tracks: List<Candidate>, random: kotlin.random.Random, evaluator: CriteriaEvaluator? = null): Candidate {
+        val ranked = standoutTracks(tracks, evaluator)
+        val bestBonus = evaluator?.evaluate(ranked.first())?.bonus ?: 0.0
+        return ranked.takeWhile { (evaluator?.evaluate(it)?.bonus ?: 0.0) == bestBonus }
             .take(5)
             .random(random)
+    }
 }
 
 /** Friends mode broad appeal B (parity with `engine/friends.py`). Missing component = 0.5. */

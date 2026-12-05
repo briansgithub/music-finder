@@ -37,6 +37,7 @@ data class Recommendation(
     val deezerTrackId: String = "",
     val isKnownArtist: Boolean = false,
     val relatedToArtists: List<String> = emptyList(),
+    val criteriaDetails: List<String> = emptyList(),
 )
 
 data class DialState(

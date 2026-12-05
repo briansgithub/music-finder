@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import com.brian.musicrec.core.DebugLog
 import com.brian.musicrec.core.LocalEngineHolder
+import com.brian.musicrec.core.Recommendation
+import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.YtmHandoff
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +28,7 @@ class QuickRateReceiver : BroadcastReceiver() {
         const val EXTRA_AUTO_ADVANCE = "auto_advance"
 
         /** Notified when the notification rates a track so the open ViewModel can refresh. */
-        @Volatile var onRatedFromNotification: (() -> Unit)? = null
+        @Volatile var onRatedFromNotification: ((LocalEngine.FeedScope, Boolean, Recommendation?) -> Unit)? = null
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -53,22 +55,16 @@ class QuickRateReceiver : BroadcastReceiver() {
                 DebugLog.info("quick-rate notification: $rating $artist – $title")
                 com.brian.musicrec.work.YouTubeSyncWorker.enqueueSoon(context)
                 val shouldOpenNext = intent.action == ACTION_SKIP_NEXT || autoAdvance
-                if (shouldOpenNext) {
-                    val prefs = context.getSharedPreferences("musicfinder", Context.MODE_PRIVATE)
-                    val prefLane = prefs.getString("lane", "auto") ?: "auto"
-                    val next = engine.next(prefLane, engine.dials().enabledGenres)
-                    if (next != null) {
-                        HandoffNotifier.show(context, next, autoAdvance)
-                        if (intent.action == ACTION_SKIP_NEXT) {
-                            YtmHandoff.open(context, next)
-                        }
-                    } else {
-                        HandoffNotifier.cancel(context)
-                    }
+                val (scope, next) = synchronized(engine) {
+                    engine.activeScope to if (shouldOpenNext) engine.next() else null
+                }
+                if (next != null) {
+                    HandoffNotifier.show(context, next, autoAdvance)
+                    if (intent.action == ACTION_SKIP_NEXT) YtmHandoff.open(context, next)
                 } else {
                     HandoffNotifier.cancel(context)
                 }
-                onRatedFromNotification?.invoke()
+                onRatedFromNotification?.invoke(scope, shouldOpenNext, next)
             } catch (e: Exception) {
                 DebugLog.error("quick-rate failed", e)
             } finally {

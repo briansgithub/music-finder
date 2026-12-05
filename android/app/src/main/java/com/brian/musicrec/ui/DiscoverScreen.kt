@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.brian.musicrec.core.YtmHandoff
 import com.brian.musicrec.core.Recommendation
-import com.brian.musicrec.core.engine.DiscoveryMix
 import com.brian.musicrec.core.engine.DiscoveryTrait
 import com.brian.musicrec.core.engine.GenreTaxonomy
 import com.brian.musicrec.core.engine.LocalEngine
@@ -169,7 +168,7 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
     var urlRadioOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(filtersOpen) {
-        if (filtersOpen) vm.refreshGenreCounts()
+        if (filtersOpen && vm.useRemote) vm.refreshGenreCounts()
     }
 
     Column(
@@ -240,6 +239,32 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
             }
         }
 
+        Surface(
+            onClick = { filtersOpen = true },
+            enabled = vm.useRemote || vm.recommendationCriteria != null,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Tune recommendations", style = MaterialTheme.typography.titleSmall)
+                    val criteria = vm.recommendationCriteria
+                    val summary = when {
+                        vm.useRemote -> vm.dials.enabledGenres?.let { "${it.size} genres selected" } ?: "Any genre"
+                        criteria == null -> "Loading feed settings…"
+                        else -> "${criteria.genreSummary()} · ${criteria.releaseSummary()}"
+                    }
+                    Text(summary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
         // Active Seed Radio banner
         val detour = vm.discoveryDetour
         if (detour != null) {
@@ -304,11 +329,14 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (vm.freshExhausted != null && !vm.freshExpand90) {
-                                    Button(onClick = { vm.expandFreshAndRetry() }) { Text("Widen to 90 days") }
+                                FilledTonalButton(onClick = { filtersOpen = true }) { Text("Edit criteria") }
+                                if (!vm.useRemote) OutlinedButton(onClick = { vm.tossRandomSong() }) { Text("Random") }
+                            }
+                            vm.releaseRelaxation?.let { suggestion ->
+                                TextButton(onClick = { vm.applyRecommendationCriteria(vm.activeScope, suggestion.criteria) }) {
+                                    val match = if (suggestion.count == 1) "1 match" else "${suggestion.count} matches"
+                                    Text("${suggestion.criteria.releaseWindow.label} · $match")
                                 }
-                                FilledTonalButton(onClick = { vm.resetAllGenresOn(); vm.applyLane("auto") }) { Text("Reset filters") }
-                                OutlinedButton(onClick = { vm.tossRandomSong() }) { Text("Random") }
                             }
                         }
                     }
@@ -673,48 +701,14 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                             ) {
                                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(rec.why.ifEmpty { "Matched by your local taste model." }, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "scope ${vm.activeScopeLabel} · affinity ${"%.3f".format(rec.affinity)} · selection ${"%.3f".format(rec.selection)} · p(like) ${"%.2f".format(rec.confidence)}" +
-                                            if (rec.slot.isNotEmpty()) " · ${rec.slot}" else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    rec.criteriaDetails.forEach { detail ->
+                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // Compact Filters & Tuning trigger bar
-        Surface(
-            onClick = { filtersOpen = true },
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f)) {
-                    val genreSummary = vm.dials.enabledGenres?.let {
-                        if (it.isEmpty()) "No genres enabled" else "${it.size} genres on"
-                    } ?: "All ${GenreTaxonomy.ALL_GENRES.size} genres"
-                    val discLabel = when {
-                        vm.discoveryBias >= 0.7f -> "Deep discovery"
-                        vm.discoveryBias <= 0.3f -> "Familiar"
-                        else -> "Balanced"
-                    }
-                    Text("Tune feed · ${vm.dials.lane} · $genreSummary · $discLabel", style = MaterialTheme.typography.bodyMedium)
-                    if (!vm.useRemote && vm.discoveryMix != DiscoveryMix.OFF) {
-                        Text("Session mix · next pick ${vm.mixPosition + 1} of 10", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (vm.genreRefilling) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             }
         }
 
@@ -837,56 +831,24 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
         }
     }
 
-    // Categorized 68+ Genre & Mood Feed Tuning Sheet
-    if (filtersOpen) {
+    if (filtersOpen && !vm.useRemote) {
+        vm.recommendationCriteria?.let { RecommendationTuningSheet(vm, it) { filtersOpen = false } }
+    }
+
+    if (filtersOpen && vm.useRemote) {
         var genreQuery by remember { mutableStateOf("") }
         ModalBottomSheet(onDismissRequest = { filtersOpen = false }) {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Tune your feed", style = MaterialTheme.typography.titleLarge)
-                if (!vm.useRemote) {
-                    Text("Mix for every ten songs in this session", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DiscoveryMix.entries.forEach { mix ->
-                            FilterChip(
-                                selected = vm.discoveryMix == mix,
-                                onClick = { vm.chooseDiscoveryMix(mix) },
-                                enabled = !vm.busy,
-                                label = { Text(mix.label) },
-                            )
-                        }
-                    }
-                    Text("Bridge picks share a tag with music you like. Random explores unfamiliar styles.", style = MaterialTheme.typography.bodySmall)
-                }
-
-                Text("Lane", style = MaterialTheme.typography.titleSmall)
+                Text("Tune remote feed", style = MaterialTheme.typography.titleLarge)
+                Text("Catalog", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("auto", "proven", "fresh").forEach { lane ->
-                        FilterChip(
-                            selected = vm.dials.lane == lane,
-                            onClick = { vm.applyLane(lane) },
-                            label = { Text(lane.replaceFirstChar { it.uppercase() }) },
-                        )
+                    listOf("auto" to "Any", "proven" to "Proven", "fresh" to "Fresh").forEach { (lane, label) ->
+                        FilterChip(selected = vm.dials.lane == lane, onClick = { vm.applyLane(lane) }, label = { Text(label) })
                     }
                 }
-
-                if (!vm.useRemote) {
-                    val discText = when {
-                        vm.discoveryBias >= 0.7f -> "Deep discovery (new artists prioritized)"
-                        vm.discoveryBias <= 0.3f -> "Familiar (known artists favored)"
-                        else -> "Balanced (mix of new + familiar)"
-                    }
-                    Text("Discovery depth: $discText", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = vm.discoveryBias,
-                        onValueChange = { vm.updateDiscoveryBias(it) },
-                        valueRange = 0f..1f,
-                        steps = 9,
-                    )
-                }
-
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Genres & Moods (${GenreTaxonomy.ALL_GENRES.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

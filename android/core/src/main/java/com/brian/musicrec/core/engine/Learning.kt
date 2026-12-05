@@ -153,8 +153,10 @@ class Learning(private val store: EngineStore, private val clock: () -> Double =
      * `thompson_sample_weights`: with probability EXPLORATION_RATE sample Betas,
      * else posterior means, shrunk toward global. [explore] overrides the coin.
      */
-    fun sampleWeights(lane: String, cluster: String, random: Random, explore: Boolean? = null): Map<String, Double> {
-        ensurePriors()
+    fun sampleWeights(
+        lane: String, cluster: String, random: Random, explore: Boolean? = null, initializePriors: Boolean = true,
+    ): Map<String, Double> {
+        if (initializePriors) ensurePriors()
         val doExplore = explore ?: (random.nextDouble() < EngineConfig.EXPLORATION_RATE)
         val out = LinkedHashMap<String, Double>()
         for (feat in DEFAULT_FEATURES) {

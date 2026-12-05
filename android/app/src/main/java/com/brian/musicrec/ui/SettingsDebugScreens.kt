@@ -349,7 +349,7 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
             }
 
             HorizontalDivider()
-            Text("Fresh lane", style = MaterialTheme.typography.titleMedium)
+            Text("New release supply", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Minimum confidence for new releases: ${"%.2f".format(vm.freshMinConfidence)}.",
                 style = MaterialTheme.typography.bodySmall,
@@ -361,14 +361,6 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
                 steps = 7,
                 enabled = !vm.useRemote,
             )
-            SettingSwitch(
-                title = "Widen fresh window to 90 days",
-                subtitle = "Cards from the wider window are labeled “fresh (90-day)”.",
-                checked = vm.freshExpand90,
-                enabled = !vm.useRemote,
-                onCheckedChange = { vm.setExpand90(it) },
-            )
-
             HorizontalDivider()
             Text("Engine & Network", style = MaterialTheme.typography.titleMedium)
             SettingSwitch(

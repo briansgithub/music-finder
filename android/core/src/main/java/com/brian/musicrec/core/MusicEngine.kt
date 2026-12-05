@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import com.brian.musicrec.core.android.SqliteEngineStore
 import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.engine.NetFetcher
+import com.brian.musicrec.core.engine.RecommendationCriteria
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -109,6 +110,15 @@ object LocalEngineHolder {
             firstRun(ctx, engine)
         } else {
             mergeNewerBundledSeed(ctx, engine)
+        }
+        val prefs = ctx.getSharedPreferences("musicfinder", Context.MODE_PRIVATE)
+        val legacyGenres = prefs.getString("enabled_genres", null)?.split('\u0001')
+            ?.filter { it.isNotEmpty() }?.toSet()
+        engine.initializeRecommendationCriteria(RecommendationCriteria.fromLegacy(
+            legacyGenres, prefs.getString("lane", "auto") ?: "auto", prefs.getBoolean("fresh_expand_90", false),
+        ))
+        if (!prefs.getBoolean("use_remote", false)) {
+            engine.activeScope = engine.resolveFeedScope(prefs.getString("active_scope_key", "global") ?: "global")
         }
         return engine
     }
