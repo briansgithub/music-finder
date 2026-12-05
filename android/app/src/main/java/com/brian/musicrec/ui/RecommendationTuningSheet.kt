@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.brian.musicrec.core.engine.ArtistFamiliarity
 import com.brian.musicrec.core.engine.CriteriaPreview
@@ -103,12 +110,16 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
         ),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Text("Tune ${vm.activeScopeLabel}", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Tune ${vm.activeScopeLabel}",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TuningRow("Genres", draft.genreSummary()) {
+                TuningRow("Genres", draft.genreSummary(), section == TuningSection.GENRES) {
                     section = if (section == TuningSection.GENRES) null else TuningSection.GENRES
                 }
                 if (section == TuningSection.GENRES) {
@@ -161,7 +172,7 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     }
                 }
 
-                TuningRow("Artist familiarity", draft.artistSummary()) {
+                TuningRow("Artist familiarity", draft.artistSummary(), section == TuningSection.ARTIST) {
                     section = if (section == TuningSection.ARTIST) null else TuningSection.ARTIST
                 }
                 if (section == TuningSection.ARTIST) {
@@ -183,7 +194,7 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     )
                 }
 
-                TuningRow("Musical fit", draft.fitSummary()) {
+                TuningRow("Musical fit", draft.fitSummary(), section == TuningSection.FIT) {
                     section = if (section == TuningSection.FIT) null else TuningSection.FIT
                 }
                 if (section == TuningSection.FIT) {
@@ -208,7 +219,7 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     }
                 }
 
-                TuningRow("Release date", draft.releaseSummary()) {
+                TuningRow("Release date", draft.releaseSummary(), section == TuningSection.RELEASE) {
                     section = if (section == TuningSection.RELEASE) null else TuningSection.RELEASE
                 }
                 if (section == TuningSection.RELEASE) {
@@ -232,7 +243,7 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     }
                 }
 
-                TuningRow("Advanced", if (draft.provenOnly) "Proven catalog only" else "Catalog and mix frequency") {
+                TuningRow("Advanced", if (draft.provenOnly) "Proven catalog only" else "Catalog and mix frequency", section == TuningSection.ADVANCED) {
                     section = if (section == TuningSection.ADVANCED) null else TuningSection.ADVANCED
                 }
                 if (section == TuningSection.ADVANCED) {
@@ -308,11 +319,23 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
 private fun matchCount(count: Int) = if (count == 1) "1 match" else "$count matches"
 
 @Composable
-private fun TuningRow(title: String, value: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+private fun TuningRow(title: String, value: String, expanded: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(value, style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
         }
     }
 }

@@ -14,47 +14,45 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.SentimentNeutral
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -90,6 +88,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -163,6 +167,8 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
     val ytmIcon = rememberYtmAppIcon(ctx)
     var fixOpen by remember { mutableStateOf(false) }
     var filtersOpen by remember { mutableStateOf(false) }
+    var feedMenuOpen by remember { mutableStateOf(false) }
+    var songMenuOpen by remember(rec?.artist, rec?.title) { mutableStateOf(false) }
     var knownTrack by remember { mutableStateOf<Recommendation?>(null) }
     var traitTrack by remember { mutableStateOf<Recommendation?>(null) }
     var bucketSheetOpen by remember { mutableStateOf(false) }
@@ -180,63 +186,44 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Active Recommendation Algorithm / Feed Scope Switcher (Global · Friends · Vibe Playlists · Social Friends)
         if (!vm.useRemote) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                item(key = "scope_global") {
-                    FilterChip(
-                        selected = vm.activeScope is LocalEngine.FeedScope.Global,
-                        onClick = { vm.switchScope(LocalEngine.FeedScope.Global, "Global") },
-                        label = { Text("🌐 Global") },
-                    )
+            Box {
+                TextButton(
+                    onClick = { feedMenuOpen = true },
+                    enabled = !vm.busy && vm.recommendationCriteria != null,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text("Feed · ${vm.activeScopeLabel}", modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                items(vm.buckets, key = { "scope_${it.bucket.id}" }) { bs ->
-                    val b = bs.bucket
-                    val selected = (vm.activeScope as? LocalEngine.FeedScope.Bucket)?.bucketId == b.id
-                    val countTag = if (bs.trackCount > 0) " (${bs.trackCount})" else ""
-                    FilterChip(
-                        selected = selected,
-                        onClick = { vm.switchScope(LocalEngine.FeedScope.Bucket(b.id), b.name) },
-                        label = { Text("${b.emoji.ifBlank { "🎵" }} ${b.name}$countTag") },
-                    )
-                }
-                items(vm.socialPeers, key = { "peer_blend_${it.peerId}" }) { peer ->
-                    val isBlend = (vm.activeScope as? LocalEngine.FeedScope.SocialFriend)?.let {
-                        it.peerId == peer.peerId && it.blendWithSelf
-                    } == true
-                    FilterChip(
-                        selected = isBlend,
-                        onClick = { vm.switchScope(LocalEngine.FeedScope.SocialFriend(peer.peerId, blendWithSelf = true), "Blend: ${peer.displayName}") },
-                        label = { Text("✨ Blend: ${peer.displayName}") },
-                    )
-                }
-                item(key = "scope_new") {
-                    OutlinedButton(
-                        onClick = { newPlaylistOpen = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("Playlist", style = MaterialTheme.typography.labelMedium)
+                DropdownMenu(expanded = feedMenuOpen, onDismissRequest = { feedMenuOpen = false }) {
+                    fun choose(scope: LocalEngine.FeedScope, label: String) {
+                        feedMenuOpen = false
+                        if (scope != vm.activeScope) vm.switchScope(scope, label)
                     }
-                }
-                item(key = "scope_yt_url_radio") {
-                    OutlinedButton(
-                        onClick = { urlRadioOpen = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("YT Radio", style = MaterialTheme.typography.labelMedium)
+                    FeedMenuItem("Global", vm.activeScope is LocalEngine.FeedScope.Global) {
+                        choose(LocalEngine.FeedScope.Global, "Global")
                     }
+                    vm.buckets.forEach { summary ->
+                        val bucket = summary.bucket
+                        val scope = LocalEngine.FeedScope.Bucket(bucket.id)
+                        FeedMenuItem(bucket.name, vm.activeScope == scope) { choose(scope, bucket.name) }
+                    }
+                    vm.socialPeers.forEach { peer ->
+                        val scope = LocalEngine.FeedScope.SocialFriend(peer.peerId, blendWithSelf = true)
+                        val label = "Blend with ${peer.displayName}"
+                        FeedMenuItem(label, vm.activeScope == scope) { choose(scope, label) }
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("New playlist") },
+                        onClick = { feedMenuOpen = false; newPlaylistOpen = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Start radio from a YouTube link") },
+                        onClick = { feedMenuOpen = false; urlRadioOpen = true },
+                    )
                 }
             }
         }
@@ -297,7 +284,7 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                 ) {
                     Icon(Icons.Default.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                     Column(Modifier.weight(1f)) {
-                        Text("Seed Radio · streaming tracks like this song", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("Radio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         Text(vm.radioLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (vm.radioLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -333,7 +320,7 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                             Text("No matching tracks left", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 vm.freshExhausted ?: if (vm.genreRefilling) "Fetching fresh tracks for your selected genres…"
-                                else "Try enabling more genres, tapping Random, or running Refill in Settings.",
+                                else "Edit your criteria to widen the search.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -350,87 +337,7 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                         }
                     }
                     else -> {
-                        // Hero album art + overlay badges
-                        Box(Modifier.fillMaxWidth().aspectRatio(1.48f)) {
-                            ArtworkBox(
-                                artworkUrl = rec.artworkUrl,
-                                seedKey = "${rec.artist}::${rec.title}",
-                                modifier = Modifier.fillMaxSize(),
-                                cornerRadius = 18,
-                            )
-                            Row(
-                                modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                BadgePill(
-                                    rec.laneLabel.ifEmpty { rec.lane },
-                                    if (rec.slot == "wildcard") Color(0xCC9333EA) else Color(0xCC0E1015),
-                                    Color.White,
-                                )
-                                if (!rec.isKnownArtist && rec.slot != "wildcard") {
-                                    BadgePill("New artist", Color(0xCC0EA5E9), Color.White)
-                                }
-                            }
-                            val label = rec.matchLabel.ifEmpty { "conf ${"%.2f".format(rec.confidence)}" }
-                            BadgePill(
-                                label,
-                                when (rec.slot) {
-                                    "exploration" -> Color(0xCC8B5CF6)
-                                    "wildcard" -> Color(0xCC9333EA)
-                                    else -> Color(0xCC0E1015)
-                                },
-                                Color.White,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                            )
-                            BadgePill(
-                                if (rec.ytmHandoff == "watch") "Exact YTM" else "YTM search",
-                                if (rec.ytmHandoff == "watch") Color(0xCC10B981) else Color(0xCC475569),
-                                Color.White,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                            )
-                        }
-
-                        // Track identity
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                rec.title,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                rec.artist,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val sub = listOfNotNull(
-                                rec.album.takeIf { it.isNotBlank() },
-                                rec.releaseDate.take(4).takeIf { it.length == 4 },
-                            ).joinToString(" · ")
-                            if (sub.isNotEmpty()) {
-                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        if (rec.tags.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                rec.tags.take(6).forEach { tag ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        shape = RoundedCornerShape(8.dp),
-                                    ) {
-                                        Text(
-                                            tag,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        TrackHeader(rec)
 
                         // PRIMARY HERO CONTROL: prominent 30-second preview Play/Pause + interactive scrub slider
                         if (vm.previewsEnabled) {
@@ -469,8 +376,10 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                                         } else {
                                             Icon(
                                                 if (active && previewState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                contentDescription = "30s preview",
-                                                modifier = Modifier.size(30.dp),
+                                                contentDescription = if (active && previewState.isPlaying) {
+                                                    "Pause preview"
+                                                } else "Play preview",
+                                                modifier = Modifier.size(28.dp),
                                             )
                                         }
                                     }
@@ -482,16 +391,12 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                                         ) {
                                             Text(
                                                 when {
-                                                    active && previewState.isPlaying -> "30s Preview · scrub or BT skip"
-                                                    active && previewState.isLoading -> "Loading 30s preview…"
-                                                    previewState.error.isNotBlank() -> previewState.error
-                                                    key in previewState.preloadedKeys -> "30s Preview · instant"
-                                                    else -> "Tap to play 30s preview"
+                                                    active && previewState.isLoading -> "Loading preview…"
+                                                    active && previewState.error.isNotBlank() -> previewState.error
+                                                    else -> "30-second preview"
                                                 },
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
                                             )
                                             Spacer(Modifier.width(6.dp))
@@ -513,209 +418,105 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                                                 isDragging = false
                                             },
                                             enabled = active || rec.previewUrl.isNotBlank() || key in previewState.preloadedKeys,
-                                            modifier = Modifier.fillMaxWidth().height(32.dp),
+                                            modifier = Modifier.fillMaxWidth().semantics {
+                                                contentDescription = "Preview position"
+                                            },
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // COMPACT SECONDARY ACTION ROW: [YT Music Icon] · [Radio (preloaded)] · [Random (preloaded)]
-                        Row(
+                        val canRate = !vm.busy
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilledTonalButton(
-                                onClick = { vm.openInYtm(ctx, rec) },
-                                modifier = Modifier.weight(1f).height(40.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp),
-                            ) {
-                                if (ytmIcon != null) {
-                                    Image(
-                                        bitmap = ytmIcon,
-                                        contentDescription = "YouTube Music",
-                                        modifier = Modifier.size(20.dp).clip(CircleShape),
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier.size(20.dp).clip(CircleShape).background(Color(0xFFFF0000)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                    }
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Text("YT Music", maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                            }
-                            if (!vm.useRemote) {
-                                OutlinedButton(
-                                    onClick = { vm.startRadio(rec) },
-                                    modifier = Modifier.weight(0.95f).height(40.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Radio,
-                                        contentDescription = null,
-                                        tint = if (vm.radioWarmedForCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Radio", maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                                }
-                                OutlinedButton(
-                                    onClick = { vm.tossRandomSong() },
-                                    enabled = !vm.wildcardLoading && !vm.busy,
-                                    modifier = Modifier.weight(1.05f).height(40.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                ) {
-                                    if (vm.wildcardLoading) {
-                                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(
-                                            Icons.Default.Casino,
-                                            contentDescription = null,
-                                            tint = if (vm.randomQueueReadyCount > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        if (vm.randomQueueReadyCount > 0) "Random" else "Random…",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
+                            RatingAction("Skip", Icons.Default.SkipNext, canRate) { vm.skip() }
+                            RatingAction("Like", Icons.Default.ThumbUp, canRate) { vm.rate("like") }
+                            RatingAction("Love", Icons.Default.Favorite, canRate) { vm.rate("love") }
                         }
 
-                        // Primary 5-button rating dock (Just Me in Global; Scope-aware in a Playlist feed)
-                        val canRate = !vm.busy
-                        if (vm.activeScope is LocalEngine.FeedScope.Bucket) {
-                            Text(
-                                "Playlist mode: ${vm.activeScopeLabel} · biased to this playlist's songs (Like/Love also teaches Global; Meh/Dislike stays in this playlist)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            RatingAction("Dislike", Icons.Default.ThumbDown, Color(0xFFEF4444), canRate) { vm.rate("dislike") }
-                            RatingAction("Meh", Icons.Outlined.SentimentNeutral, Color(0xFFF59E0B), canRate) { vm.rate("meh") }
-                            RatingAction("Skip", Icons.Default.SkipNext, MaterialTheme.colorScheme.onSurfaceVariant, canRate) { vm.skip() }
-                            RatingAction("Like", Icons.Default.ThumbUp, Color(0xFF34D399), canRate) { vm.rate("like") }
-                            RatingAction("Love", Icons.Default.Favorite, Color(0xFFFF5A79), canRate) { vm.rate("love") }
-                        }
-
-                        // Quick 1-Tap Me+Friends & Multi-Playlist Bucketing Strip
-                        if (!vm.useRemote) {
-                            val inBucketsCount = vm.currentTrackBuckets.size
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { vm.rateForFriends("like", alsoPersonal = true) },
-                                    enabled = canRate,
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                ) {
-                                    Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF34D399))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Like+Fr", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                                }
-                                FilledTonalButton(
-                                    onClick = { vm.rateForFriends("love", alsoPersonal = true) },
-                                    enabled = canRate,
-                                    modifier = Modifier.weight(1f).height(36.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                ) {
-                                    Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFFFF5A79))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Love+Fr", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = { bucketSheetOpen = true },
-                                    enabled = canRate,
-                                    modifier = Modifier.weight(1.05f).height(36.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 6.dp),
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(
-                                        if (inBucketsCount > 0) "Lists ($inBucketsCount)" else "+ Playlist",
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (!vm.useRemote && (rec.slot == "wildcard" || DiscoveryTrait.entries.any { it.matches(rec.tags) })) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (rec.slot == "wildcard") {
-                                    TextButton(onClick = { vm.startDiscoveryDetour(rec) }, enabled = canRate) {
-                                        Text("Give me three more like this")
-                                    }
-                                }
-                                if (DiscoveryTrait.entries.any { it.matches(rec.tags) }) {
-                                    TextButton(onClick = { traitTrack = rec }, enabled = canRate) { Text("Keep a trait") }
-                                }
-                            }
-                        }
-                        if (rec.slot in setOf("wildcard", "bridge", "trait") && !vm.whyOpen) {
-                            Text(rec.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-
-                        // Secondary controls
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextButton(onClick = { vm.notNow() }, enabled = canRate) {
-                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Not now")
-                            }
-                            TextButton(onClick = { vm.whyOpen = !vm.whyOpen }) {
-                                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (vm.whyOpen) "Hide why" else "Why this")
+                            OutlinedButton(
+                                onClick = { vm.openInYtm(ctx, rec) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                if (ytmIcon != null) {
+                                    Image(bitmap = ytmIcon, contentDescription = null, modifier = Modifier.size(18.dp).clip(CircleShape))
+                                } else {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (rec.ytmHandoff == "watch") "YouTube Music" else "Search YouTube Music")
                             }
                             if (!vm.useRemote) {
-                                TextButton(onClick = { knownTrack = rec }, enabled = canRate) { Text("Already know this") }
-                            }
-                            TextButton(onClick = { fixOpen = true }) { Text("Wrong song?") }
-                            if (vm.undoDepth > 0) {
-                                TextButton(onClick = { vm.undo() }, enabled = canRate) {
-                                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Undo (${vm.undoDepth})")
+                                OutlinedButton(
+                                    onClick = { vm.tossRandomSong() },
+                                    enabled = !vm.wildcardLoading && canRate,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    if (vm.wildcardLoading) {
+                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (vm.wildcardLoading) "Finding a pick…" else "Random")
                                 }
                             }
-                        }
-
-                        if (vm.whyOpen) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(rec.why.ifEmpty { "Matched by your local taste model." }, style = MaterialTheme.typography.bodySmall)
-                                    rec.criteriaDetails.forEach { detail ->
-                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (vm.undoDepth > 0) {
+                                TextButton(onClick = { vm.undo() }, enabled = canRate, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Undo")
+                                }
+                            }
+                            Box {
+                                TextButton(
+                                    onClick = { songMenuOpen = true },
+                                    enabled = canRate,
+                                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "More song actions" },
+                                ) {
+                                    Icon(Icons.Default.MoreHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("More")
+                                }
+                                val feedback = buildList<Pair<String, () -> Unit>> {
+                                    if (!vm.useRemote) add("Already know this" to { knownTrack = rec })
+                                    add("Not now" to { vm.notNow() })
+                                    add("Meh" to { vm.rate("meh") })
+                                    add("Dislike" to { vm.rate("dislike") })
+                                }
+                                val listening = buildList<Pair<String, () -> Unit>> {
+                                    if (!vm.useRemote) {
+                                        add("Start radio" to { vm.startRadio(rec) })
+                                        if (rec.slot == "wildcard") {
+                                            add("Give me three more like this" to { vm.startDiscoveryDetour(rec) })
+                                        }
+                                        if (DiscoveryTrait.entries.any { it.matches(rec.tags) }) {
+                                            add("Keep a trait" to { traitTrack = rec })
+                                        }
+                                        add("Add to playlists" to { bucketSheetOpen = true })
+                                        add("Like for me and Friends" to { vm.rateForFriends("like") })
+                                        add("Love for me and Friends" to { vm.rateForFriends("love") })
+                                    }
+                                    add("Correct song link" to { fixOpen = true })
+                                }
+                                DropdownMenu(expanded = songMenuOpen, onDismissRequest = { songMenuOpen = false }) {
+                                    feedback.forEach { (label, action) ->
+                                        DropdownMenuItem(text = { Text(label) }, onClick = { songMenuOpen = false; action() })
+                                    }
+                                    HorizontalDivider()
+                                    listening.forEach { (label, action) ->
+                                        DropdownMenuItem(text = { Text(label) }, onClick = { songMenuOpen = false; action() })
                                     }
                                 }
                             }
                         }
+
+                        RecommendationExplanation(rec, vm.whyOpen, vm.useRemote) { vm.whyOpen = !vm.whyOpen }
                     }
                 }
             }
@@ -755,26 +556,23 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
             ) {
                 Text("Add to Playlists", style = MaterialTheme.typography.titleLarge)
                 Text("${rec.title} — ${rec.artist}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    "Each playlist trains its own dedicated recommendation algorithm. Preview keeps playing while you pick.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
                 vm.buckets.forEach { bs ->
                     val b = bs.bucket
                     val checked = b.id in selected
                     Surface(
-                        onClick = { selected = if (checked) selected - b.id else selected + b.id },
                         color = if (checked) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(checked, role = Role.Checkbox) { checkedNow ->
+                                    selected = if (checkedNow) selected + b.id else selected - b.id
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = { c -> selected = if (c) selected + b.id else selected - b.id })
+                            Checkbox(checked = checked, onCheckedChange = null)
                             Text("${b.emoji.ifBlank { "🎵" }} ${b.name}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             Text("${bs.trackCount} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1063,26 +861,99 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun RatingAction(
-    label: String,
-    icon: ImageVector,
-    tint: Color,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilledTonalIconButton(
-            onClick = onClick,
-            enabled = enabled,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = tint.copy(alpha = 0.16f),
-                contentColor = tint,
-            ),
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(icon, contentDescription = label)
+private fun TrackHeader(track: Recommendation) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        ArtworkBox(
+            artworkUrl = track.artworkUrl,
+            seedKey = "${track.artist}::${track.title}",
+            modifier = Modifier.size(104.dp),
+            cornerRadius = 14,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(track.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            val metadata = listOfNotNull(
+                track.album.takeIf { it.isNotBlank() },
+                track.releaseDate.take(4).takeIf { it.length == 4 },
+            ).joinToString(" · ")
+            if (metadata.isNotEmpty()) {
+                Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (track.slot in setOf("wildcard", "bridge", "trait") && track.matchLabel.isNotBlank()) {
+                Text(track.matchLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FeedMenuItem(label: String, isSelected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        onClick = onClick,
+        leadingIcon = if (isSelected) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+        modifier = Modifier.semantics { selected = isSelected },
+    )
+}
+
+@Composable
+private fun RatingAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label)
+    }
+}
+
+@Composable
+private fun RecommendationExplanation(track: Recommendation, expanded: Boolean, useRemote: Boolean, onClick: () -> Unit) {
+    val reason = track.why.split("; ").mapNotNull { part ->
+        val detail = part.substringBefore("top factors:").substringBefore("supported by ").trim().trimEnd('.')
+        when {
+            detail.isEmpty() || detail == "gamble" -> null
+            detail.startsWith("similar to liked artist(s): ") ->
+                "Similar to music you like from ${detail.substringAfter(": ")}."
+            detail == "exploratory candidate" -> "A pick to explore."
+            else -> detail.replaceFirstChar { it.uppercase() } + "."
+        }
+    }.joinToString(" ").ifBlank {
+        if (useRemote) "Picked by your remote recommendation engine." else "Picked using your listening history."
+    }
+    val preview = track.criteriaDetails.firstOrNull() ?: reason
+    Column {
+        Surface(
+            onClick = onClick,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+        ) {
+            Row(
+                Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Why this song?", style = MaterialTheme.typography.titleSmall)
+                    if (!expanded) {
+                        Text(preview, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+            }
+        }
+        if (expanded) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(reason, style = MaterialTheme.typography.bodySmall)
+                track.criteriaDetails.forEach { detail ->
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
