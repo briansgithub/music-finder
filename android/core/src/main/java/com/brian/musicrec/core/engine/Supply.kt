@@ -1103,6 +1103,7 @@ object RandomExplorer {
         friendLoves: Map<String, String> = emptyMap(),
         localTracks: List<Candidate> = emptyList(),
         evaluator: CriteriaEvaluator? = null,
+        rankByCriteria: Boolean = evaluator != null,
     ): Pair<Candidate, String>? {
         if (styles.isEmpty()) return null
         val blocked = store.blockedKeys() + excludeKeys
@@ -1127,6 +1128,7 @@ object RandomExplorer {
                 val o = e as? JsonObject ?: continue
                 val title = o.str("title")
                 val artist = o["artist"].str("name")
+                if (evaluator?.artistEligible(artist) == false) continue
                 val alb = o["album"] as? JsonObject
                 val artUrl = alb.str("cover_big").ifEmpty { alb.str("cover_medium") }
                 val ext = linkedMapOf("wildcard_metadata" to "1")
@@ -1155,6 +1157,8 @@ object RandomExplorer {
                 )
                 for (e in arrOf(parse(itBody)?.get("results"))) {
                     val o = e as? JsonObject ?: continue
+                    val artist = o.str("artistName")
+                    if (evaluator?.artistEligible(artist) == false) continue
                     val art = o.str("artworkUrl100").replace("100x100bb", "600x600bb")
                     val ext = linkedMapOf("wildcard_metadata" to "1")
                     if (art.isNotEmpty()) ext["artwork_url"] = art
@@ -1162,7 +1166,7 @@ object RandomExplorer {
                     if (tvu.isNotEmpty()) ext["itunes_url"] = tvu
                     val genreTag = o.str("primaryGenreName")
                     val c = Candidate(
-                        artist = o.str("artistName"),
+                        artist = artist,
                         title = o.str("trackName"),
                         album = o.str("collectionName"),
                         releaseDate = o.str("releaseDate").take(10),
@@ -1176,7 +1180,7 @@ object RandomExplorer {
             }
 
             if (candidates.isNotEmpty()) {
-                val shortlist = if (evaluator == null) listOf(pickStandout(candidates, random))
+                val shortlist = if (!rankByCriteria) listOf(pickStandout(candidates, random))
                     else standoutTracks(candidates, evaluator).take(3)
                 val verified = shortlist.mapNotNull { track ->
                     runCatching { enricher.enrichCandidate(track, lastfmKey) }

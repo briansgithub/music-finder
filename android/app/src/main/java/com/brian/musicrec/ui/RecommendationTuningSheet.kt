@@ -31,16 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.brian.musicrec.core.engine.ArtistFamiliarity
 import com.brian.musicrec.core.engine.CriteriaPreview
 import com.brian.musicrec.core.engine.CriterionStrength
 import com.brian.musicrec.core.engine.DiscoveryMix
 import com.brian.musicrec.core.engine.GenreTaxonomy
+import com.brian.musicrec.core.engine.MusicalFit
 import com.brian.musicrec.core.engine.RecommendationCriteria
 import com.brian.musicrec.core.engine.ReleaseWindow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class TuningSection { GENRES, RELEASE, ADVANCED }
+private enum class TuningSection { GENRES, ARTIST, FIT, RELEASE, ADVANCED }
 
 private fun String.displayName() = replaceFirstChar { it.uppercase() }
 
@@ -63,6 +65,18 @@ internal fun RecommendationCriteria.releaseSummary(): String =
         CriterionStrength.PREFER -> "Prefer ${releaseWindow.label.lowercase()}"
         CriterionStrength.STRONGLY_PREFER -> "Strongly prefer ${releaseWindow.label.lowercase()}"
     }
+
+internal fun RecommendationCriteria.artistSummary(): String =
+    if (artistFamiliarity == ArtistFamiliarity.ANY) artistFamiliarity.label
+    else artistStrength.describe(artistFamiliarity.label)
+
+internal fun RecommendationCriteria.fitSummary(): String =
+    if (musicalFit == MusicalFit.ANY) musicalFit.label else fitStrength.describe(musicalFit.label)
+
+private fun CriterionStrength.describe(choice: String): String = when (this) {
+    CriterionStrength.MUST_MATCH -> "$choice · required"
+    else -> "$label · $choice"
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -147,6 +161,53 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     }
                 }
 
+                TuningRow("Artist familiarity", draft.artistSummary()) {
+                    section = if (section == TuningSection.ARTIST) null else TuningSection.ARTIST
+                }
+                if (section == TuningSection.ARTIST) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ArtistFamiliarity.entries.forEach { option ->
+                            FilterChip(
+                                selected = draft.artistFamiliarity == option,
+                                onClick = { draft = draft.copy(artistFamiliarity = option) },
+                                label = { Text(option.label) },
+                            )
+                        }
+                    }
+                    if (draft.artistFamiliarity != ArtistFamiliarity.ANY) {
+                        StrengthChips(draft.artistStrength) { draft = draft.copy(artistStrength = it) }
+                    }
+                    Text(
+                        "Saving or rating a track marks its artist as explored. Skipping three different tracks hides that artist.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                TuningRow("Musical fit", draft.fitSummary()) {
+                    section = if (section == TuningSection.FIT) null else TuningSection.FIT
+                }
+                if (section == TuningSection.FIT) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MusicalFit.entries.forEach { option ->
+                            FilterChip(
+                                selected = draft.musicalFit == option,
+                                onClick = { draft = draft.copy(musicalFit = option) },
+                                label = { Text(option.label) },
+                            )
+                        }
+                    }
+                    if (draft.musicalFit != MusicalFit.ANY) {
+                        StrengthChips(draft.fitStrength) { draft = draft.copy(fitStrength = it) }
+                        val detail = when (draft.musicalFit) {
+                            MusicalFit.CLOSE -> "Favor the moods and genres you like. A familiar mood carries a little more weight."
+                            MusicalFit.BRIDGE -> "Keep a familiar mood or genre and change the other."
+                            MusicalFit.DIFFERENT -> "Find a different mood and genre when both have enough information."
+                            MusicalFit.ANY -> ""
+                        }
+                        Text(detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
                 TuningRow("Release date", draft.releaseSummary()) {
                     section = if (section == TuningSection.RELEASE) null else TuningSection.RELEASE
                 }
@@ -195,6 +256,9 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                     sample == null -> Text("Checking available tracks…", style = MaterialTheme.typography.bodySmall)
                     sample.count == 0 -> {
                         Text("No matching tracks in the local catalog.", style = MaterialTheme.typography.bodySmall)
+                        if (draft.musicalFit != MusicalFit.ANY && draft.fitStrength == CriterionStrength.MUST_MATCH) {
+                            Text("Try Prefer for musical fit, or save more songs with mood and genre tags.", style = MaterialTheme.typography.bodySmall)
+                        }
                         var relaxation by remember(scope, draft) { mutableStateOf<RecViewModel.ReleaseRelaxation?>(null) }
                         LaunchedEffect(scope, draft) { relaxation = vm.previewReleaseRelaxation(scope, draft) }
                         relaxation?.let { suggestion ->
@@ -207,7 +271,12 @@ internal fun RecommendationTuningSheet(vm: RecViewModel, initial: Recommendation
                         val available = if (sample.count == 1) "1 available track" else "${sample.count} available tracks"
                         Text(available, style = MaterialTheme.typography.bodySmall)
                         sample.tracks.forEach { track ->
-                            Text("${track.title} · ${track.artist}", style = MaterialTheme.typography.bodyMedium)
+                            Column {
+                                Text("${track.title} · ${track.artist}", style = MaterialTheme.typography.bodyMedium)
+                                track.details.firstOrNull()?.let { detail ->
+                                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }

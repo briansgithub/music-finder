@@ -22,6 +22,7 @@ import com.brian.musicrec.core.OnDeviceMusicEngine
 import com.brian.musicrec.core.Recommendation
 import com.brian.musicrec.core.RemoteMusicEngine
 import com.brian.musicrec.core.YtmHandoff
+import com.brian.musicrec.core.engine.Affinity
 import com.brian.musicrec.core.engine.ArchiveExporter
 import com.brian.musicrec.core.engine.CriteriaPreview
 import com.brian.musicrec.core.engine.CriterionStrength
@@ -168,6 +169,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var ytLikedProgress by mutableStateOf("")
         private set
+    var autoSkippedArtists by mutableStateOf<List<String>>(emptyList())
+        private set
     var skipList by mutableStateOf<List<String>>(emptyList())
         private set
 
@@ -300,7 +303,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     private fun localEngine(): LocalEngine = LocalEngineHolder.get(getApplication()).also {
         it.freshMinConfidence = freshMinConfidence.toDouble()
         it.freshExpandDays = if (freshExpand90) 90 else null
-        it.discoveryBias = discoveryBias.toDouble()
         it.lastfmApiKey = lastfmKey
     }
 
@@ -976,13 +978,13 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val genres = dials.enabledGenres
         settleJob = viewModelScope.launch {
             try {
-                val shown = withContext(Dispatchers.IO) {
+                val (depth, s, artistSkipped) = withContext(Dispatchers.IO) {
                     val e = localEngine()
                     val depth = e.rateInActiveScope(r, rating)
-                    depth to e.showPrefetched(p, lane, genres)
+                    Triple(depth, e.showPrefetched(p, lane, genres), rating == "skip" && e.isAutoSkippedArtist(r.artist))
                 }
-                undoDepth = maxOf(0, shown.first)
-                val s = shown.second
+                undoDepth = maxOf(0, depth)
+                if (artistSkipped) showArtistSkipped(r.artist) else discoveryNotice = null
                 if (!s.usedPrefetch) {
                     val swapped = s.rec
                     rec = swapped
@@ -1018,25 +1020,54 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         settleJob?.join()
         if (busy || rec?.let { normalizeKey(it.artist, it.title) } != normalizeKey(r.artist, r.title)) return@launch
         val p = prefetched
-        if (p != null && !useRemote && !busy) { rateWithPrefetch(r, rating, p, t0, continuePreview); return@launch }
+        // The current skip can change the eligibility of another track by the same artist.
+        val sameArtistSkip = rating == "skip" && p != null && Affinity.artistKey(p.rec.artist) == Affinity.artistKey(r.artist)
+        if (p != null && !useRemote && !sameArtistSkip) {
+            rateWithPrefetch(r, rating, p, t0, continuePreview)
+            return@launch
+        }
         previewPlayer.stop(releaseSession = !continuePreview)
         busy = true
         try {
-            val depth = withContext(Dispatchers.IO) {
-                if (!useRemote) localEngine().rateInActiveScope(r, rating)
-                else {
+            val (depth, artistSkipped) = withContext(Dispatchers.IO) {
+                if (!useRemote) {
+                    val e = localEngine()
+                    e.rateInActiveScope(r, rating) to (rating == "skip" && e.isAutoSkippedArtist(r.artist))
+                } else {
                     val e = engine()
-                    DebugLog.call("[${e.label}] rate($rating, ${r.artist} – ${r.title})") { e.rate(r, rating) }
+                    DebugLog.call("[${e.label}] rate($rating, ${r.artist} – ${r.title})") { e.rate(r, rating) } to false
                 }
             }
             undoDepth = maxOf(0, depth)
             markDataDirtyAndSync()
             loadNext(forceContinuePreview = continuePreview).join()
+            if (artistSkipped) showArtistSkipped(r.artist)
             DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, no prefetch ready)")
         } catch (e: Exception) {
             status = "rate failed: ${e.message}"
             busy = false
         }
+    }
+
+    private fun showArtistSkipped(artist: String) {
+        discoveryNotice = "$artist was skipped after three tracks. You can allow them again in Settings."
+    }
+
+    fun refreshAutoSkippedArtists() = viewModelScope.launch {
+        if (!useRemote) autoSkippedArtists = withContext(Dispatchers.IO) { localEngine().autoSkippedArtists() }
+    }
+
+    fun allowSkippedArtist(artist: String) = viewModelScope.launch {
+        if (useRemote || busy) return@launch
+        autoSkippedArtists = withContext(Dispatchers.IO) {
+            val engine = localEngine()
+            engine.allowSkippedArtist(artist)
+            engine.autoSkippedArtists()
+        }
+        invalidateCriteriaQueues()
+        discoveryNotice = null
+        markDataDirtyAndSync()
+        if (rec == null) loadNext() else schedulePrefetch()
     }
 
     /** 1-tap Discover action: rate for Me + Friends (or Friends only) with atomic single-tap Undo & instant prefetch! */
@@ -1330,19 +1361,6 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         RefillWorker.schedule(getApplication(), on && !useRemote)
     }
 
-    fun updateDiscoveryBias(v: Float) {
-        val snapped = (Math.round(v * 20f) / 20f).coerceIn(0f, 1f)
-        discoveryBias = snapped
-        dials = dials.copy(discoveryBias = snapped.toDouble())
-        prefs.edit().putFloat("discovery_bias", snapped).apply()
-        markSettingsUpdated()
-        invalidatePrefetch("discovery bias")
-        if (!useRemote) viewModelScope.launch(Dispatchers.IO) {
-            localEngine().discoveryBias = snapped.toDouble()
-            schedulePrefetch()
-        }
-    }
-
     fun setFreshMin(v: Float) {
         invalidatePrefetch("fresh min confidence")
         freshMinConfidence = (Math.round(v * 20f) / 20f).coerceIn(0f, 0.95f)
@@ -1484,6 +1502,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                     discoveryDetour = it.detour
                 }
                 rec = res.first
+                discoveryNotice = null
                 refreshCurrentTrackBuckets(res.first)
                 undoDepth = maxOf(0, res.second)
                 engineReachable = true

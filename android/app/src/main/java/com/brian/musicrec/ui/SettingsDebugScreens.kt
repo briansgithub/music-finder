@@ -80,6 +80,7 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
         vm.onYouTubeConsentResult(res.data)
     }
     LaunchedEffect(Unit) {
+        vm.refreshAutoSkippedArtists()
         vm.refreshEngineInfo()
         vm.refreshSkipList()
         vm.refreshYtSyncStatus()
@@ -319,17 +320,15 @@ fun SettingsScreen(vm: RecViewModel, onBack: () -> Unit) {
                 enabled = !vm.useRemote,
                 onCheckedChange = { vm.updateAutoRefill(it) },
             )
-            Text(
-                "Discovery depth: ${"%.0f".format(vm.discoveryBias * 100)}% (0% Familiar · 50% Balanced · 100% Deep Discovery)",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Slider(
-                value = vm.discoveryBias,
-                onValueChange = { vm.updateDiscoveryBias(it) },
-                valueRange = 0f..1f,
-                steps = 9,
-                enabled = !vm.useRemote,
-            )
+            if (!vm.useRemote && vm.autoSkippedArtists.isNotEmpty()) {
+                Text("Artists skipped after three tracks", style = MaterialTheme.typography.titleSmall)
+                vm.autoSkippedArtists.forEach { artist ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(artist, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.allowSkippedArtist(artist) }, enabled = !vm.busy) { Text("Allow again") }
+                    }
+                }
+            }
 
             var keyInput by remember { mutableStateOf(vm.lastfmKey) }
             OutlinedTextField(

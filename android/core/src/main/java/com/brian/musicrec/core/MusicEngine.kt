@@ -116,6 +116,7 @@ object LocalEngineHolder {
             ?.filter { it.isNotEmpty() }?.toSet()
         engine.initializeRecommendationCriteria(RecommendationCriteria.fromLegacy(
             legacyGenres, prefs.getString("lane", "auto") ?: "auto", prefs.getBoolean("fresh_expand_90", false),
+            prefs.getFloat("discovery_bias", 0.5f),
         ))
         if (!prefs.getBoolean("use_remote", false)) {
             engine.activeScope = engine.resolveFeedScope(prefs.getString("active_scope_key", "global") ?: "global")

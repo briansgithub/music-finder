@@ -136,7 +136,16 @@ class LocalEngine(
     private var sessionDials = DialSet()
     private var cacheProven: List<Candidate> = emptyList()
     private var cacheFresh: List<Candidate> = emptyList()
+    private var cachedDiscoveryEvidence: DiscoveryEvidence? = null
+    private var cachedMusicalTaste: MusicalTaste? = null
     private var builtFor: Any? = null
+        set(value) {
+            field = value
+            if (value == null) {
+                cachedDiscoveryEvidence = null
+                cachedMusicalTaste = null
+            }
+        }
 
     /** Fresh lane minimum confidence (Settings-tunable); below it the card comes from proven. */
     var freshMinConfidence: Double = EngineConfig.FRESH_MIN_CONFIDENCE
@@ -199,9 +208,10 @@ class LocalEngine(
     @Synchronized
     fun initializeRecommendationCriteria(legacy: RecommendationCriteria) {
         val migrationKey = "recommendation_criteria_migration"
-        defaultCriteria = RecommendationCriteria.fromJson(store.meta(migrationKey)) ?: legacy.also {
-            store.setMeta(migrationKey, it.toJson())
-        }
+        val stored = store.meta(migrationKey)
+        val migrated = RecommendationCriteria.fromJson(stored, legacy) ?: legacy
+        if (stored != migrated.toJson()) store.setMeta(migrationKey, migrated.toJson())
+        defaultCriteria = migrated
         builtFor = null
         invalidatePrefetch("initialize recommendation criteria")
     }
@@ -209,8 +219,9 @@ class LocalEngine(
     @Synchronized
     fun recommendationCriteria(): RecommendationCriteria? {
         val scope = activeScope.key()
-        return criteriaByScope[scope] ?: RecommendationCriteria.fromJson(store.meta("recommendation_criteria:$scope"))
-            ?.also { criteriaByScope[scope] = it } ?: defaultCriteria
+        return criteriaByScope[scope] ?: RecommendationCriteria.fromJson(
+            store.meta("recommendation_criteria:$scope"), defaultCriteria ?: RecommendationCriteria(),
+        )?.also { criteriaByScope[scope] = it } ?: defaultCriteria
     }
 
     @Synchronized
@@ -236,6 +247,74 @@ class LocalEngine(
             else FeedScope.Global
         }
         else -> FeedScope.Global
+    }
+
+    @Synchronized
+    private fun discoveryEvidence(): DiscoveryEvidence {
+        cachedDiscoveryEvidence?.let { return it }
+        val latest = store.ratings(100_000).distinctBy { it.key }
+        val resets = store.feedbackRows(ARTIST_SKIP_RESET).groupingBy { Affinity.artistKey(it.artist) }
+            .fold(Double.NEGATIVE_INFINITY) { previous, row -> maxOf(previous, row.createdAt) }
+        val savedArtists = store.buckets().filter { it.ownerId == "self" }.flatMap { bucket ->
+            activeBucketEntries(bucket.id).values.filter { it.isPositive() }.map { it.artist }
+        }
+        val familiarArtists = store.feedbackRows("already_known").map { it.artist }
+        return DiscoveryEvidence.fromHistory(latest, store.seedArtists() + savedArtists + familiarArtists, resets)
+            .also { cachedDiscoveryEvidence = it }
+    }
+
+    @Synchronized
+    private fun musicalTaste(): MusicalTaste {
+        cachedMusicalTaste?.let { return it }
+        fun personal() = MusicalTaste.fromLikedTags(
+            personalJudgments().filter { it.rating == "love" || it.rating == "like" }.map { row ->
+                row.features.filter { it.startsWith("tag:") }.map { it.removePrefix("tag:") }
+            },
+        )
+        fun MusicalTaste.orPersonal() = if (moods.isEmpty() && genres.isEmpty()) personal() else this
+        val taste = when (val scope = activeScope) {
+            is FeedScope.Global -> personal()
+            is FeedScope.Bucket -> tasteFromEntries(activeBucketEntries(scope.bucketId).values).orPersonal()
+            is FeedScope.SocialFriend -> {
+                val peerBuckets = store.buckets().filter { it.ownerId == scope.peerId }
+                val peer = tasteFromEntries(peerBuckets.flatMap { activeBucketEntries(it.id).values })
+                if (scope.blendWithSelf) {
+                    val self = personal()
+                    MusicalTaste(self.moods + peer.moods, self.genres + peer.genres)
+                } else peer.orPersonal()
+            }
+        }
+        return taste.also { cachedMusicalTaste = it }
+    }
+
+    private fun BucketEntryRow.isPositive() = rating == "love" || rating == "like"
+
+    private fun tasteFromEntries(entries: Collection<BucketEntryRow>): MusicalTaste =
+        MusicalTaste.fromLikedTags(entries.filter { it.isPositive() }.distinctBy { it.key }.map { entry ->
+            SocialProfile.parseTagsJson(entry.tagsJson).ifEmpty { store.candidateByKey(entry.key)?.tags.orEmpty() }
+        })
+
+    private fun criteriaEvaluator(criteria: RecommendationCriteria? = recommendationCriteria(), day: LocalDate = today()): CriteriaEvaluator {
+        val selected = criteria ?: RecommendationCriteria()
+        val artistHistory = discoveryEvidence()
+        val evidence = if (selected.musicalFit == MusicalFit.ANY) artistHistory
+            else artistHistory.copy(taste = musicalTaste())
+        return selected.evaluator(day, evidence)
+    }
+
+    @Synchronized
+    fun autoSkippedArtists(): List<String> = discoveryEvidence().skippedArtists.values.sortedBy { Py.casefold(it) }
+
+    @Synchronized
+    fun isAutoSkippedArtist(artist: String): Boolean = Affinity.artistKey(artist) in discoveryEvidence().skippedArtists
+
+    @Synchronized
+    fun allowSkippedArtist(artist: String) {
+        val key = Affinity.artistKey(artist)
+        if (key !in discoveryEvidence().skippedArtists) return
+        store.addFeedback(key, ARTIST_SKIP_RESET, artist, "", "", "", clock())
+        builtFor = null
+        invalidatePrefetch("artist allowed again")
     }
 
     data class BucketSummary(
@@ -410,8 +489,10 @@ class LocalEngine(
         excludeStyles: Set<String> = emptySet(),
         enabledGenres: List<String>? = null,
     ): PreparedWildcard? {
-        val (scope, criteria) = synchronized(this) { activeScope to recommendationCriteria() }
-        val evaluator = criteria?.takeIf { it.hasRules }?.evaluator(today())
+        val (scope, criteria, evaluator) = synchronized(this) {
+            val current = recommendationCriteria()
+            Triple(activeScope, current, criteriaEvaluator(current))
+        }
         val requiredGenres = criteria?.requiredGenres ?: enabledGenres.takeIf { criteria == null }?.toSet()
         val styles = if (requiredGenres == null) RandomExplorer.STYLE_TAXONOMY else
             RandomExplorer.STYLE_TAXONOMY.filter { GenreTaxonomy.matchesTagSet(setOf(it), requiredGenres) }
@@ -431,7 +512,7 @@ class LocalEngine(
             val catalog = (if (criteria?.provenOnly == true) proven else proven + store.candidates("fresh"))
                 .distinctBy { it.key() }.filterNot { Originality.isBlocked(it, blocked, videos) }
             val eligible = CandidateQuality.apply(catalog, session, enabledGenres.takeIf { criteria == null }?.toSet()).kept
-                .filter { evaluator?.evaluate(it)?.eligible != false }
+                .filter { evaluator.evaluate(it).eligible }
             Triple(counts, overlappingFriends(), eligible)
         }
         val fetched = if (netAvailable && criteria?.provenOnly != true) {
@@ -441,6 +522,7 @@ class LocalEngine(
                     excludeKeys = synchronized(this) { excludeKeys + familiarKeys() + session.blockedKeys },
                     excludeStyles = excludeStyles, styles = styles, friendLoves = friends, localTracks = localTracks,
                     evaluator = evaluator,
+                    rankByCriteria = criteria?.hasRules == true,
                 )
             }.onFailure { log("prepareWildcard failed: ${it.message}") }.getOrNull()
         } else null
@@ -457,7 +539,7 @@ class LocalEngine(
                     ?.let { choices ->
                         RandomExplorer.pickUnexploredStyle(ratedTags, random, styles = choices) { style ->
                             val bestBonus = localTracks.asSequence().filter { RandomExplorer.hasStyle(it, style) }
-                                .maxOfOrNull { evaluator?.evaluate(it)?.bonus ?: 0.0 } ?: 0.0
+                                .maxOfOrNull { evaluator.evaluate(it).bonus } ?: 0.0
                             1.0 + 5.0 * bestBonus
                         }
                     }
@@ -496,8 +578,8 @@ class LocalEngine(
         val criteria = recommendationCriteria()
         if (w.scope != activeScope || w.criteria != criteria) return null
         val cand = w.cand.deepCopy()
-        val evaluator = criteria?.evaluator(today())
-        if (evaluator?.evaluate(cand)?.eligible == false) return null
+        val evaluator = criteriaEvaluator(criteria)
+        if (!evaluator.evaluate(cand).eligible) return null
         val blocked = store.blockedKeys() + familiarKeys()
         if (Originality.isBlocked(cand, blocked, store.blockedVideoIds()) ||
             CandidateQuality.apply(listOf(cand), session, null).kept.isEmpty()
@@ -517,7 +599,8 @@ class LocalEngine(
         return w.rec.copy(
             affinity = cand.affinity,
             selection = cand.selection,
-            criteriaDetails = evaluator?.explanation(cand).orEmpty(),
+            criteriaDetails = evaluator.explanation(cand),
+            isKnownArtist = if (criteria != null) evaluator.isExplored(cand.artist) else w.rec.isKnownArtist,
             matchLabel = "Random · ${w.styleLabel}",
             laneLabel = "random",
             slot = "wildcard",
@@ -628,7 +711,7 @@ class LocalEngine(
         val scope = activeScope
         val criteria = draft ?: recommendationCriteria()
         val day = today()
-        val evaluator = criteria?.evaluator(day)
+        val evaluator = criteriaEvaluator(criteria, day)
         val dialKey = listOf(
             dials?.filters?.toSortedMap()?.toList(), dials?.targets?.toSortedMap()?.toList(),
             dials?.preset ?: "", dials?.enabledGenresKey(),
@@ -667,9 +750,9 @@ class LocalEngine(
         val enabled = dials?.enabledGenres.takeIf { criteria == null }
         val qp = CandidateQuality.apply(provenRaw, session, enabled)
         val qf = CandidateQuality.apply(freshRaw, session, enabled)
-        provenRaw = qp.kept.filter { evaluator?.evaluate(it)?.eligible != false }
+        provenRaw = qp.kept.filter { evaluator.evaluate(it).eligible }
         freshRaw = if (criteria?.provenOnly == true) emptyList()
-            else qf.kept.filter { evaluator?.evaluate(it)?.eligible != false }
+            else qf.kept.filter { evaluator.evaluate(it).eligible }
         if (recency.isNotEmpty() && recency != "any") {
             provenRaw = Lanes.applyRecency(provenRaw, recency, day)
             freshRaw = Lanes.applyRecency(freshRaw, recency, day)
@@ -685,7 +768,9 @@ class LocalEngine(
         // When inside a playlist with training data, gate & heavily bias candidates toward THAT playlist's taste
         // so unrelated global tracks never bleed in, while Global remains holistic across all training data.
         val bucketActive = scope is FeedScope.Bucket && bucketProfile != null && bucketProfile.hasPositives
-        val (proven, ps) = if (bucketActive) {
+        val allowOutsidePlaylist = criteria?.musicalFit == MusicalFit.BRIDGE || criteria?.musicalFit == MusicalFit.DIFFERENT
+        val gateToPlaylist = bucketActive && !allowOutsidePlaylist
+        val (proven, ps) = if (gateToPlaylist) {
             val aligned = filterForBucketAlignment(provenRaw, bucketProfile!!)
             aligned.forEach { c ->
                 val metrics = Lanes.contextMetrics(c, day)
@@ -695,7 +780,7 @@ class LocalEngine(
         } else {
             Lanes.selectProven(store, provenRaw, wProven, obscurity, adventurous, genre, dials, calib, day)
         }
-        val (fresh, fs) = if (bucketActive) {
+        val (fresh, fs) = if (gateToPlaylist) {
             val aligned = filterForBucketAlignment(freshRaw, bucketProfile!!)
             Lanes.selectFresh(store, aligned, emptyMap(), obscurity, adventurous, genre, dials, calib, day, minConfidence = 0.0, freshDays = freshDays)
         } else {
@@ -716,7 +801,7 @@ class LocalEngine(
         }
         fun rank(pool: List<Candidate>): List<Candidate> {
             val ranked = Affinity.rank(m, pool, vibeFn = vibeFn, radioFn = radioFn)
-            if (evaluator == null) return ranked
+            if (criteria?.hasRules != true) return ranked
             ranked.forEach { it.selection += evaluator.evaluate(it).bonus }
             return ranked.sortedWith(compareByDescending<Candidate> { it.selection }.thenByDescending { it.confidence })
         }
@@ -746,7 +831,7 @@ class LocalEngine(
         val (proven, fresh) = checkNotNull(ensurePool(dials = requestDials("auto", null), draft = draft))
         val combined = if (draft.provenOnly) proven else proven + fresh
         val eligible = combined.sortedByDescending { it.selection }.distinctBy { it.key() }
-        val evaluator = draft.evaluator(today())
+        val evaluator = criteriaEvaluator(draft)
         return CriteriaPreview(
             eligible.take(3).map { CriteriaPreviewTrack(it.artist, it.title, evaluator.explanation(it)) },
             eligible.size,
@@ -756,7 +841,7 @@ class LocalEngine(
     private fun chooseRecommendationLane(
         lane: String, proven: List<Candidate>, fresh: List<Candidate>, served: List<Diversity.Served>,
     ): String? {
-        val evaluator = recommendationCriteria()?.takeIf { it.hasRules }?.evaluator(today())
+        val evaluator = recommendationCriteria()?.takeIf { it.hasRules }?.let { criteriaEvaluator(it) }
         return Diversity.chooseLane(lane, proven, fresh, served) {
             it.affinity + (evaluator?.evaluate(it)?.bonus ?: 0.0)
         }
@@ -836,7 +921,7 @@ class LocalEngine(
             val ordered = if (seed == null) pool else pool.sortedByDescending { it.selection + radioBoostFor(it, seed) }
             Diversity.pick(ordered, history, m.stats, m.knownArtists)
         } else {
-            val evaluator = recommendationCriteria()?.evaluator(today())
+            val evaluator = recommendationCriteria()?.let { criteriaEvaluator(it) }
             val closest = pool.sortedByDescending { it.affinity + (evaluator?.evaluate(it)?.bonus ?: 0.0) }
             val recent = history.takeLast(Diversity.ARTIST_SPACING - 1).map { it.artistKey }.toSet()
             val c = closest.firstOrNull { Affinity.artistKey(it.artist) !in recent } ?: closest.first()
@@ -1120,7 +1205,7 @@ class LocalEngine(
         return when {
             p.gen != stateGen -> "state changed (undo / dials / import / settings / friends / radio)"
             p.requestKey != requestKey(lane, dials) -> "lane or chips changed"
-            recommendationCriteria()?.evaluator(today())?.evaluate(c)?.eligible == false -> "recommendation criteria"
+            !criteriaEvaluator().evaluate(c).eligible -> "recommendation criteria"
             p.historySize != history.size -> "another card was served"
             history.any { it.key == c.key() } -> "already served"
             Originality.isBlocked(c, store.blockedKeys() + familiarKeys(), store.blockedVideoIds()) -> "blocked"
@@ -1315,7 +1400,8 @@ class LocalEngine(
         val search = YouTubeIds.searchUrl(c.artist, c.title)
         val nRatings = model?.ratingsCount ?: 0
         val expanded = c.lane == "fresh" && (freshExpandDays ?: EngineConfig.FRESH_DAYS) > EngineConfig.FRESH_DAYS
-        val known = model?.knownArtists?.contains(Affinity.artistKey(c.artist)) == true
+        val evaluator = recommendationCriteria()?.let { criteriaEvaluator(it) }
+        val known = evaluator?.isExplored(c.artist) ?: (model?.knownArtists?.contains(Affinity.artistKey(c.artist)) == true)
         return Recommendation(
             artist = c.artist, title = c.title, lane = c.lane, confidence = c.confidence, score = c.score,
             why = c.why, ytmUrl = if (vid.isNotEmpty()) YouTubeIds.watchUrl(vid) else search,
@@ -1329,7 +1415,7 @@ class LocalEngine(
             artworkUrl = c.externalIds["artwork_url"] ?: "",
             previewUrl = c.previewUrl, deezerTrackId = dzId,
             isKnownArtist = known, relatedToArtists = c.relatedToArtists,
-            criteriaDetails = recommendationCriteria()?.evaluator(today())?.explanation(c).orEmpty(),
+            criteriaDetails = evaluator?.explanation(c).orEmpty(),
         )
     }
 
@@ -2381,8 +2467,9 @@ class LocalEngine(
         val aud = Affinity.stats(profileJudgments("audience:group"), AUDIENCE_UTILITY)
         val rated = store.ratings(100_000).map { it.key }.toSet()
         val blocked = store.blockedKeys()
+        val skippedArtists = discoveryEvidence().skippedArtists
         return (store.candidates("proven") + store.candidates("fresh"))
-            .filter { it.key() !in rated && it.key() !in blocked }
+            .filter { it.key() !in rated && it.key() !in blocked && Affinity.artistKey(it.artist) !in skippedArtists }
             .map { c ->
                 val f = Affinity.features(c)
                 val b = broadAppealOf(c.artist, c.title, c.tags, refT, refA, c.popularity, refCat)

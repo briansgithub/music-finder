@@ -96,7 +96,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.brian.musicrec.core.YtmHandoff
 import com.brian.musicrec.core.Recommendation
+import com.brian.musicrec.core.engine.ArtistFamiliarity
 import com.brian.musicrec.core.engine.DiscoveryTrait
+import com.brian.musicrec.core.engine.MusicalFit
 import com.brian.musicrec.core.engine.GenreTaxonomy
 import com.brian.musicrec.core.engine.LocalEngine
 import com.brian.musicrec.core.engine.normalizeKey
@@ -261,6 +263,13 @@ fun DiscoverScreen(vm: RecViewModel, contentPadding: PaddingValues) {
                         else -> "${criteria.genreSummary()} · ${criteria.releaseSummary()}"
                     }
                     Text(summary, style = MaterialTheme.typography.bodySmall)
+                    if (!vm.useRemote && criteria != null) {
+                        val listening = listOfNotNull(
+                            criteria.artistSummary().takeIf { criteria.artistFamiliarity != ArtistFamiliarity.ANY },
+                            criteria.fitSummary().takeIf { criteria.musicalFit != MusicalFit.ANY },
+                        )
+                        if (listening.isNotEmpty()) Text(listening.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
