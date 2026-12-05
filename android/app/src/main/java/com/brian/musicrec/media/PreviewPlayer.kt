@@ -63,6 +63,7 @@ class PreviewPlayer(
 
     data class State(
         val playingKey: String = "",
+        val activeTrack: TrackInfo? = null,
         val isPlaying: Boolean = false,
         val isLoading: Boolean = false,
         val progress: Float = 0f,
@@ -345,7 +346,15 @@ class PreviewPlayer(
         stopCurrentOnly()
         activeTrack = track
         ensureSession()
-        _state.value = _state.value.copy(playingKey = track.key, isPlaying = false, isLoading = true, progress = 0f, error = "")
+        _state.value = _state.value.copy(
+            playingKey = track.key,
+            activeTrack = track,
+            isPlaying = false,
+            isLoading = true,
+            progress = 0f,
+            positionMs = 0,
+            error = "",
+        )
         updateSessionMetadata(track, 30_000, artCache[track.artworkUrl])
         updatePlaybackState(PlaybackState.STATE_BUFFERING, 0L)
 
@@ -371,6 +380,7 @@ class PreviewPlayer(
                 val blocked = url.isNotBlank() && !isAllowedPreviewUrl(url)
                 _state.value = _state.value.copy(
                     playingKey = "",
+                    activeTrack = track,
                     isPlaying = false,
                     isLoading = false,
                     error = if (blocked) "Preview URL blocked (YouTube audio is never streamed in-app)" else "No 30s preview available",
@@ -392,7 +402,13 @@ class PreviewPlayer(
                 return@launch
             }
             if (mp == null) {
-                _state.value = _state.value.copy(playingKey = "", isPlaying = false, isLoading = false, error = "Preview decode failed")
+                _state.value = _state.value.copy(
+                    playingKey = "",
+                    activeTrack = track,
+                    isPlaying = false,
+                    isLoading = false,
+                    error = "Preview decode failed",
+                )
                 updatePlaybackState(PlaybackState.STATE_PAUSED, 0L)
                 return@launch
             }
@@ -407,14 +423,14 @@ class PreviewPlayer(
         mp.setOnCompletionListener {
             progressJob?.cancel()
             runCatching { it.seekTo(0) }
-            _state.value = _state.value.copy(playingKey = track.key, isPlaying = false, isLoading = false, progress = 0f)
+            _state.value = _state.value.copy(playingKey = track.key, activeTrack = track, isPlaying = false, isLoading = false, progress = 0f, positionMs = 0)
             // Keep MediaSession active in PAUSED so BT Next (meh) / Prev (undo) / Play (replay) still work!
             updatePlaybackState(PlaybackState.STATE_PAUSED, 0L)
             postMediaNotification(track, isPlaying = false, art = artCache[track.artworkUrl])
         }
         mp.setOnErrorListener { _, what, extra ->
             progressJob?.cancel()
-            _state.value = _state.value.copy(playingKey = "", isPlaying = false, isLoading = false, error = "Preview error ($what/$extra)")
+            _state.value = _state.value.copy(playingKey = "", activeTrack = track, isPlaying = false, isLoading = false, error = "Preview error ($what/$extra)")
             updatePlaybackState(PlaybackState.STATE_PAUSED, 0L)
             true
         }
@@ -426,9 +442,11 @@ class PreviewPlayer(
         runCatching { mp.start() }
         _state.value = _state.value.copy(
             playingKey = track.key,
+            activeTrack = track,
             isPlaying = true,
             isLoading = false,
             progress = 0f,
+            positionMs = 0,
             durationMs = dur,
             error = "",
             preloadedKeys = _state.value.preloadedKeys + track.key,
@@ -476,7 +494,7 @@ class PreviewPlayer(
             runCatching { mp.start() }
             runCatching { mp.currentPosition }.getOrDefault(0).toLong()
         }
-        _state.value = _state.value.copy(playingKey = track.key, isPlaying = true, isLoading = false)
+        _state.value = _state.value.copy(playingKey = track.key, activeTrack = track, isPlaying = true, isLoading = false)
         PreviewControlReceiver.activePlayer = this
         ensureSession().isActive = true
         updatePlaybackState(PlaybackState.STATE_PLAYING, pos)
@@ -515,7 +533,16 @@ class PreviewPlayer(
         playJob?.cancel()
         playJob = null
         stopCurrentOnly()
-        _state.value = _state.value.copy(playingKey = "", isPlaying = false, isLoading = false, progress = 0f)
+        activeTrack = null
+        _state.value = _state.value.copy(
+            playingKey = "",
+            activeTrack = null,
+            isPlaying = false,
+            isLoading = false,
+            progress = 0f,
+            positionMs = 0,
+            error = "",
+        )
         if (releaseSession) {
             deactivateSession()
         } else if (mediaSession?.isActive == true) {

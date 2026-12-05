@@ -13,25 +13,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,10 +61,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.brian.musicrec.core.Recommendation
 import com.brian.musicrec.core.engine.DiscoveryTrait
@@ -79,18 +80,25 @@ fun LibraryScreen(
     contentPadding: PaddingValues,
     onOpenDiscover: () -> Unit,
     onTrackRemoved: (RecViewModel.PendingRemovalUndo) -> Unit = {},
+    externalYtPushOpen: Boolean = false,
+    onExternalYtPushConsumed: () -> Unit = {},
+    externalNewPlaylistOpen: Boolean = false,
+    onExternalNewPlaylistConsumed: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val ytmIcon = rememberYtmAppIcon(ctx)
     val previewState by vm.previewPlayer.state.collectAsState()
     var section by remember { mutableIntStateOf(0) } // 0 = History, 1 = Playlists
+    var historyQuery by remember { mutableStateOf("") }
     var expandedBucketId by remember { mutableStateOf<String?>(null) }
+    var showAllBucketTracks by remember(expandedBucketId) { mutableStateOf(false) }
     var ytSheetOpen by remember { mutableStateOf(false) }
     var ytSheetSource by remember { mutableStateOf("loved") }
     var ytSheetLinkBucketId by remember { mutableStateOf<String?>(null) }
     var traitTrack by remember { mutableStateOf<Recommendation?>(null) }
     var ytSheetDefaultName by remember { mutableStateOf("Music Finder — Loved") }
     var newPlaylistDialog by remember { mutableStateOf(false) }
-    var pendingRemoveTrack by remember { mutableStateOf<Triple<com.brian.musicrec.core.Recommendation, String, String>?>(null) }
+    var pendingRemoveTrack by remember { mutableStateOf<Triple<Recommendation, String, String>?>(null) }
     var pendingDeletePlaylist by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val ytConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
@@ -101,50 +109,37 @@ fun LibraryScreen(
         vm.loadHistory()
         vm.refreshBucketsAndSocial()
     }
+    LaunchedEffect(externalYtPushOpen) {
+        if (externalYtPushOpen) {
+            ytSheetSource = "loved"
+            ytSheetLinkBucketId = null
+            ytSheetDefaultName = "Music Finder — Loved"
+            ytSheetOpen = true
+            if (vm.ytConnected && vm.ytPlaylists.isEmpty()) {
+                vm.connectAndLoadYouTubePlaylists { pi -> ytConsent.launch(IntentSenderRequest.Builder(pi).build()) }
+            }
+            onExternalYtPushConsumed()
+        }
+    }
+    LaunchedEffect(externalNewPlaylistOpen) {
+        if (externalNewPlaylistOpen) {
+            newPlaylistDialog = true
+            onExternalNewPlaylistConsumed()
+        }
+    }
+
+    val filteredHistory = remember(vm.historyItems, historyQuery) {
+        val q = historyQuery.trim().lowercase()
+        if (q.isEmpty()) vm.historyItems
+        else vm.historyItems.filter { item ->
+            q in item.rec.title.lowercase() ||
+                q in item.rec.artist.lowercase() ||
+                item.playlists.any { q in it.lowercase() }
+        }
+    }
 
     Column(Modifier.padding(contentPadding).fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Library", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (!vm.useRemote) {
-                    OutlinedButton(
-                        onClick = {
-                            vm.fetchYouTubeLikedForReview { pi -> ytConsent.launch(IntentSenderRequest.Builder(pi).build()) }
-                        },
-                        enabled = !vm.ytLikedLoading && !vm.ytBusy,
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-                    ) {
-                        if (vm.ytLikedLoading) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text("Import YT", style = MaterialTheme.typography.labelMedium)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    FilledTonalButton(
-                        onClick = {
-                            ytSheetSource = "loved"
-                            ytSheetLinkBucketId = null
-                            ytSheetDefaultName = "Music Finder — Loved"
-                            ytSheetOpen = true
-                            if (vm.ytConnected && vm.ytPlaylists.isEmpty()) {
-                                vm.connectAndLoadYouTubePlaylists { pi -> ytConsent.launch(IntentSenderRequest.Builder(pi).build()) }
-                            }
-                        },
-                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
-                    ) {
-                        Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Push YT", style = MaterialTheme.typography.labelMedium)
-                    }
-                    IconButton(onClick = { vm.sharePosterityZip(ctx) }) {
-                        Icon(Icons.Default.Archive, contentDescription = "Export Posterity Archive")
-                    }
-                }
-            }
-
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.ytLikedProgress.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -152,21 +147,37 @@ fun LibraryScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(selected = section == 0, onClick = { section = 0 }, label = { Text("History") })
                 FilterChip(selected = section == 1, onClick = { section = 1 }, label = { Text("Playlists (${vm.buckets.size})") })
                 if (section == 1 && !vm.useRemote) {
+                    Spacer(Modifier.weight(1f))
                     OutlinedButton(
                         onClick = { newPlaylistDialog = true },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(" New Playlist")
+                        Text(" New")
                     }
                 }
             }
 
-            if (section == 0) {
+            if (section == 0 && !vm.useRemote) {
+                OutlinedTextField(
+                    value = historyQuery,
+                    onValueChange = { historyQuery = it },
+                    placeholder = { Text("Search title, artist, or playlist…") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (historyQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { historyQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         null to "All",
@@ -232,7 +243,7 @@ fun LibraryScreen(
                                     onOpenDiscover()
                                 }) {
                                     Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text(" Discover Playlist")
+                                    Text(" Discover")
                                 }
                                 FilledTonalButton(onClick = {
                                     ytSheetSource = "bucket:${b.id}"
@@ -242,7 +253,7 @@ fun LibraryScreen(
                                     if (vm.ytConnected && vm.ytPlaylists.isEmpty()) {
                                         vm.connectAndLoadYouTubePlaylists { pi -> ytConsent.launch(IntentSenderRequest.Builder(pi).build()) }
                                     }
-                                }) { Text("Push to YT") }
+                                }) { Text("Push YT") }
                                 OutlinedButton(onClick = {
                                     if (expanded) expandedBucketId = null
                                     else {
@@ -259,30 +270,53 @@ fun LibraryScreen(
                             if (expanded) {
                                 HorizontalDivider()
                                 if (vm.selectedBucketTracks.isEmpty()) {
-                                    Text("No tracks in this playlist yet. Tap + Playlist on any song in Discover!", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        "No tracks in this playlist yet. Open More → Add to playlists on any song in Discover.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 } else {
-                                    vm.selectedBucketTracks.take(40).forEach { bt ->
-                                        val r = bt.rec
-                                        val key = normalizeKey(r.artist, r.title)
-                                        val playing = previewState.playingKey == key && previewState.isPlaying
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(r.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("${r.artist} · ${bt.rating}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    val shownTracks = if (showAllBucketTracks) vm.selectedBucketTracks else vm.selectedBucketTracks.take(40)
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        shownTracks.forEach { bt ->
+                                            val r = bt.rec
+                                            val key = normalizeKey(r.artist, r.title)
+                                            TrackListRow(
+                                                title = r.title,
+                                                artist = "${r.artist} · ${bt.rating}",
+                                                artworkUrl = r.artworkUrl,
+                                                trackKey = key,
+                                                previewState = previewState,
+                                                previewsEnabled = vm.previewsEnabled,
+                                                ytmIcon = ytmIcon,
+                                                onTogglePreview = { vm.togglePreview(r) },
+                                                onOpenYtm = { vm.openInYtm(ctx, r) },
+                                                menuItems = listOf(
+                                                    TrackRowMenuItem(
+                                                        label = "Start Seed Radio",
+                                                        icon = Icons.Default.Radio,
+                                                        tint = MaterialTheme.colorScheme.secondary,
+                                                        onClick = {
+                                                            vm.startRadio(r)
+                                                            onOpenDiscover()
+                                                        },
+                                                    ),
+                                                    TrackRowMenuItem(
+                                                        label = "Remove from ${b.name}",
+                                                        icon = Icons.Default.Delete,
+                                                        isDestructive = true,
+                                                        onClick = { pendingRemoveTrack = Triple(r, b.id, b.name) },
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                        if (!showAllBucketTracks && vm.selectedBucketTracks.size > 40) {
+                                            OutlinedButton(
+                                                onClick = { showAllBucketTracks = true },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text("Show all ${vm.selectedBucketTracks.size} tracks")
                                             }
-                                            if (vm.previewsEnabled) {
-                                                IconButton(onClick = { vm.togglePreview(r) }) {
-                                                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Preview")
-                                                }
-                                            }
-                                            IconButton(onClick = { vm.openInYtm(ctx, r) }) {
-                                                Icon(Icons.Default.PlayArrow, contentDescription = "YT Music", tint = MaterialTheme.colorScheme.secondary)
-                                            }
-                                            TextButton(onClick = { pendingRemoveTrack = Triple(r, b.id, b.name) }) { Text("Remove") }
                                         }
                                     }
                                 }
@@ -291,17 +325,22 @@ fun LibraryScreen(
                     }
                 }
             }
-        } else if (vm.historyItems.isEmpty()) {
+        } else if (filteredHistory.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("No rated tracks here yet. Rate songs in Discover or Share a track from YouTube Music.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (historyQuery.isNotBlank()) "No rated tracks match “$historyQuery”."
+                    else "No rated tracks here yet. Rate songs in Discover or Share a track from YouTube Music.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(vm.historyItems, key = { "${it.rec.artist}::${it.rec.title}" }) { item ->
+                items(filteredHistory, key = { "${it.rec.artist}::${it.rec.title}" }) { item ->
                     val r = item.rec
+                    val key = normalizeKey(r.artist, r.title)
                     val badgeColor = when (item.rating) {
                         "love" -> Color(0xFFFF5A79)
                         "like" -> Color(0xFF34D399)
@@ -309,54 +348,65 @@ fun LibraryScreen(
                         "dislike" -> Color(0xFFEF4444)
                         else -> Color(0xFF64748B)
                     }
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            ArtworkBox(
-                                artworkUrl = r.artworkUrl,
-                                seedKey = "${r.artist}::${r.title}",
-                                modifier = Modifier.size(48.dp),
-                                cornerRadius = 10,
+                    val menuItems = buildList {
+                        add(
+                            TrackRowMenuItem(
+                                label = "Start Seed Radio",
+                                icon = Icons.Default.Radio,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                onClick = {
+                                    vm.startRadio(r)
+                                    onOpenDiscover()
+                                },
+                            ),
+                        )
+                        if (item.rating == "love" && DiscoveryTrait.entries.any { it.matches(r.tags) }) {
+                            add(
+                                TrackRowMenuItem(
+                                    label = "Keep a trait (change genre)",
+                                    icon = Icons.Default.AutoAwesome,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    onClick = { traitTrack = r },
+                                ),
                             )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(r.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(r.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    BadgePill(item.rating.replaceFirstChar { it.uppercase() }, badgeColor.copy(alpha = 0.2f), badgeColor)
-                                    item.playlists.take(3).forEach { pl ->
-                                        BadgePill(pl, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                                    }
-                                }
-                                if (item.rating == "love" && DiscoveryTrait.entries.any { it.matches(r.tags) }) {
-                                    TextButton(onClick = { traitTrack = r }, contentPadding = PaddingValues(0.dp)) { Text("Keep a trait") }
+                        }
+                    }
+                    TrackListRow(
+                        title = r.title,
+                        artist = r.artist,
+                        artworkUrl = r.artworkUrl,
+                        trackKey = key,
+                        previewState = previewState,
+                        previewsEnabled = vm.previewsEnabled,
+                        ytmIcon = ytmIcon,
+                        onTogglePreview = { vm.togglePreview(r) },
+                        onOpenYtm = { vm.openInYtm(ctx, r) },
+                        metaContent = {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                BadgePill(item.rating.replaceFirstChar { it.uppercase() }, badgeColor.copy(alpha = 0.2f), badgeColor)
+                                item.playlists.take(2).forEach { pl ->
+                                    BadgePill(pl, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                                 }
                             }
-                            if (item.rating != "love") {
+                        },
+                        primaryAction = if (item.rating != "love") {
+                            {
                                 IconButton(onClick = { vm.rateTrackDirectly(r, "love") }) {
                                     Icon(Icons.Default.Favorite, contentDescription = "Upgrade to Love", tint = Color(0xFFFF5A79))
                                 }
                             }
-                            IconButton(onClick = { vm.openInYtm(ctx, r) }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Play in YT Music", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            IconButton(onClick = { vm.startRadio(r); onOpenDiscover() }) {
-                                Icon(Icons.Default.Radio, contentDescription = "Start radio", tint = MaterialTheme.colorScheme.secondary)
-                            }
-                        }
-                    }
+                        } else null,
+                        menuItems = menuItems,
+                    )
                 }
             }
         }
     }
 
-    // Official YouTube / YouTube Music Push Bottom Sheet
     traitTrack?.let { track ->
         DiscoveryTraitDialog(track, onDismiss = { traitTrack = null }) { trait ->
             traitTrack = null
@@ -365,6 +415,7 @@ fun LibraryScreen(
         }
     }
 
+    // Official YouTube / YouTube Music Push Bottom Sheet
     if (ytSheetOpen) {
         val linkedYtId = ytSheetLinkBucketId?.let { bid -> vm.buckets.firstOrNull { it.bucket.id == bid }?.bucket?.ytPlaylistId }.orEmpty()
         var source by remember(ytSheetSource) { mutableStateOf(ytSheetSource) }
@@ -407,12 +458,30 @@ fun LibraryScreen(
                 }
 
                 HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = pushLiked, onCheckedChange = { pushLiked = it })
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .toggleable(pushLiked, role = Role.Checkbox) { pushLiked = it }
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = pushLiked, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
                     Text("Also Like on YouTube / YT Music (Liked Music)", style = MaterialTheme.typography.bodyMedium)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = pushPlaylist, onCheckedChange = { pushPlaylist = it })
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .toggleable(pushPlaylist, role = Role.Checkbox) { pushPlaylist = it }
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = pushPlaylist, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
                     Text("Sync to a YouTube Playlist", style = MaterialTheme.typography.bodyMedium)
                 }
 
