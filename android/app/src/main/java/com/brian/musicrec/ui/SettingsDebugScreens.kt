@@ -292,7 +292,7 @@ fun SettingsScreen(
             SettingsSectionCard("Audition & Playback") {
                 SettingSwitch(
                     title = "Legal 30-second previews & Bluetooth controls",
-                    subtitle = "Preloads the next 2 tracks, 2 Radio tracks, and 3 Random tracks for instant playback; maps Bluetooth Next → Skip (taste-neutral), Previous → Undo. Never streams YouTube audio.",
+                    subtitle = "Preloads parallel queues (3 Personal + 3 Random + 2 Radio tracks) with dual standby players for instant skipping and mode toggling; maps Bluetooth Next → Skip, Previous → Undo. Never streams YouTube audio.",
                     checked = vm.previewsEnabled,
                     onCheckedChange = { vm.updatePreviewsEnabled(it) },
                 )
@@ -523,7 +523,13 @@ fun DebugScreen(vm: RecViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { errorsOnly = !errorsOnly }) { Text(if (errorsOnly) "Show all" else "Errors only") }
                 TextButton(onClick = { DebugLog.clear(); tick++ }) { Text("Clear") }
             }
-            SelectionContainer { Text(vm.engineInfo, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+            SelectionContainer {
+                Text(
+                    "Queues: personal=${vm.personalQueueReadyCount}/3 · random=${vm.randomQueueReadyCount}/3 · mode=${if (vm.randomMode) "random" else vm.activeScopeLabel}\n${vm.engineInfo}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                )
+            }
             if (vm.funnelInfo.isNotEmpty()) {
                 Text("Candidate funnel", style = MaterialTheme.typography.titleMedium)
                 SelectionContainer { Text(vm.funnelInfo, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }

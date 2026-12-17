@@ -42,19 +42,24 @@ class RequestQueue(
         const val BACKOFF_MAX_SEC = 6 * 3600.0
     }
 
-    private val lock = Any()
-    private val lastAt = HashMap<String, Double>()
-    var lastSkipReason: String = ""
+    private val hostLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val metaLock = Any()
+    private val lastAt = java.util.concurrent.ConcurrentHashMap<String, Double>()
+    @Volatile var lastSkipReason: String = ""
         private set
 
     private fun host(url: String) = url.substringAfter("://").substringBefore('/')
     private fun dayKey() = "rq_budget:${(clock() / 86400).toLong()}"
 
-    fun usedToday(): Int = store.meta(dayKey())?.toIntOrNull() ?: 0
+    fun usedToday(): Int = synchronized(metaLock) { store.meta(dayKey())?.toIntOrNull() ?: 0 }
     fun budgetLeft(): Int = maxOf(0, dailyBudget - usedToday())
 
-    fun backoffUntil(host: String): Double = store.meta("rq_backoff:$host")?.substringBefore('|')?.toDoubleOrNull() ?: 0.0
-    private fun backoffLevel(host: String): Int = store.meta("rq_backoff:$host")?.substringAfter('|', "0")?.toIntOrNull() ?: 0
+    fun backoffUntil(host: String): Double = synchronized(metaLock) {
+        store.meta("rq_backoff:$host")?.substringBefore('|')?.toDoubleOrNull() ?: 0.0
+    }
+    private fun backoffLevel(host: String): Int = synchronized(metaLock) {
+        store.meta("rq_backoff:$host")?.substringAfter('|', "0")?.toIntOrNull() ?: 0
+    }
 
     /**
      * GET [url]; cached under [cacheKey] for [ttlSec] (0 = no cache). Returns null when
@@ -89,22 +94,38 @@ class RequestQueue(
         headers: Map<String, String>,
         bypassDailyBudget: Boolean,
     ): Pair<String?, String> {
-        cacheKey?.let { k -> store.httpCacheGet("rq:$k", clock())?.let { return it to "" } }
+        cacheKey?.let { k ->
+            synchronized(metaLock) { store.httpCacheGet("rq:$k", clock()) }?.let { return it to "" }
+        }
         val n = net ?: run { lastSkipReason = "offline"; return null to "offline" }
         val h = host(url)
-        synchronized(lock) {
+        val hostLock = hostLocks.computeIfAbsent(h) { Any() }
+        synchronized(hostLock) {
+            cacheKey?.let { k ->
+                synchronized(metaLock) { store.httpCacheGet("rq:$k", clock()) }?.let { return it to "" }
+            }
             val now = clock()
             val until = backoffUntil(h)
             if (now < until && until - now <= BACKOFF_MAX_SEC) { lastSkipReason = "backoff:$h"; return null to "backoff:$h" }
-            if (!bypassDailyBudget && budgetLeft() <= 0) { lastSkipReason = "daily_budget"; return null to "daily_budget" }
+            if (!bypassDailyBudget) {
+                val allowed = synchronized(metaLock) {
+                    if (budgetLeft() <= 0) false
+                    else {
+                        store.setMeta(dayKey(), (usedToday() + 1).toString())
+                        true
+                    }
+                }
+                if (!allowed) { lastSkipReason = "daily_budget"; return null to "daily_budget" }
+            }
             val gap = HOST_GAP_SEC[h] ?: 0.5
             val wait = (gap - (now - (lastAt[h] ?: 0.0))).coerceIn(0.0, gap)
             if (wait > 0) sleeper((wait * 1000).toLong())
-            if (!bypassDailyBudget) store.setMeta(dayKey(), (usedToday() + 1).toString())
             try {
                 val body = n.get(url, mapOf("User-Agent" to USER_AGENT, "Accept" to "application/json") + headers)
-                store.setMeta("rq_backoff:$h", "0|0")
-                cacheKey?.let { store.httpCacheSet("rq:$it", body, ttlSec, clock()) }
+                synchronized(metaLock) {
+                    store.setMeta("rq_backoff:$h", "0|0")
+                    cacheKey?.let { store.httpCacheSet("rq:$it", body, ttlSec, clock()) }
+                }
                 lastSkipReason = ""
                 return body to ""
             } catch (e: Exception) {
@@ -112,7 +133,9 @@ class RequestQueue(
                 if (listOf("429", "503", "502", "504", "500", "timeout", "timed out").any { it in m }) {
                     val lvl = backoffLevel(h) + 1
                     val sec = minOf(BACKOFF_MAX_SEC, BACKOFF_BASE_SEC * (1 shl minOf(lvl - 1, 10)))
-                    store.setMeta("rq_backoff:$h", "${clock() + sec}|$lvl")
+                    synchronized(metaLock) {
+                        store.setMeta("rq_backoff:$h", "${clock() + sec}|$lvl")
+                    }
                     log("queue: $h back-off ${sec.toLong()} s after: ${e.message}")
                 }
                 lastSkipReason = "error:${e.message}"
@@ -928,7 +951,13 @@ class MetadataEnricher(
         if (!needArt && !needTags && !needPreview) return false
 
         val dzTrackId = c.externalIds["deezer_track"] ?: ""
-        if (dzTrackId.isNotEmpty()) {
+        var dzAlbumId = c.externalIds["deezer_album"] ?: ""
+        // Fast path: when artwork & a fresh preview are already known and we have the album ID,
+        // skip the redundant /track/:id call and fetch /album/:id directly for genres/date/label.
+        val canSkipTrackCall = dzAlbumId.isNotEmpty() &&
+            !c.externalIds["artwork_url"].isNullOrEmpty() &&
+            c.previewUrl.isNotEmpty() && !isDeezerUrlExpired(c.previewUrl)
+        if (dzTrackId.isNotEmpty() && !canSkipTrackCall) {
             val tr = parse(queue.get("https://api.deezer.com/track/$dzTrackId", "dz:trkm:$dzTrackId", 30L * 86400))
             if (tr != null) {
                 val alb = tr["album"] as? JsonObject
@@ -946,19 +975,32 @@ class MetadataEnricher(
                 if (prev.isNotEmpty() && c.previewUrl.isEmpty()) {
                     c.previewUrl = prev; changed = true
                 }
-                val albId = alb.str("id")
-                if (albId.isNotEmpty() && (c.tags.isEmpty() || c.externalIds["label"].isNullOrEmpty())) {
-                    val ao = parse(queue.get("https://api.deezer.com/album/$albId", "dz:album:$albId", 90L * 86400))
-                    if (ao != null) {
-                        val gs = Refill.cleanCrowdTags(arrOf((ao["genres"] as? JsonObject)?.get("data")).map { it.str("name") })
-                        if (gs.isNotEmpty()) {
-                            c.tags = (c.tags + gs).distinct(); changed = true
-                        }
-                        val lbl = ao.str("label")
-                        if (lbl.isNotEmpty() && c.externalIds["label"].isNullOrEmpty()) {
-                            c.externalIds["label"] = lbl; changed = true
-                        }
+                val fetchedAlbId = alb.str("id")
+                if (fetchedAlbId.isNotEmpty()) {
+                    dzAlbumId = fetchedAlbId
+                    if (c.externalIds["deezer_album"].isNullOrEmpty()) {
+                        c.externalIds["deezer_album"] = fetchedAlbId
                     }
+                }
+            }
+        }
+        if (dzAlbumId.isNotEmpty() && (c.tags.isEmpty() || c.externalIds["label"].isNullOrEmpty() || c.releaseDate.isEmpty())) {
+            val ao = parse(queue.get("https://api.deezer.com/album/$dzAlbumId", "dz:album:$dzAlbumId", 90L * 86400))
+            if (ao != null) {
+                val gs = Refill.cleanCrowdTags(arrOf((ao["genres"] as? JsonObject)?.get("data")).map { it.str("name") })
+                if (gs.isNotEmpty()) {
+                    c.tags = (c.tags + gs).distinct(); changed = true
+                }
+                if (c.releaseDate.isEmpty() && ao.str("release_date").length >= 10) {
+                    c.releaseDate = ao.str("release_date").take(10); changed = true
+                }
+                val lbl = ao.str("label")
+                if (lbl.isNotEmpty() && c.externalIds["label"].isNullOrEmpty()) {
+                    c.externalIds["label"] = lbl; changed = true
+                }
+                val art = ao.str("cover_big").ifEmpty { ao.str("cover_medium") }
+                if (art.isNotEmpty() && c.externalIds["artwork_url"].isNullOrEmpty()) {
+                    c.externalIds["artwork_url"] = art; changed = true
                 }
             }
         }
@@ -1134,6 +1176,8 @@ object RandomExplorer {
                 val ext = linkedMapOf("wildcard_metadata" to "1")
                 val trId = o.str("id")
                 if (trId.isNotEmpty()) ext["deezer_track"] = trId
+                val albId = alb.str("id")
+                if (albId.isNotEmpty()) ext["deezer_album"] = albId
                 val arId = o["artist"].str("id")
                 if (arId.isNotEmpty()) ext["deezer_artist"] = arId
                 if (artUrl.isNotEmpty()) ext["artwork_url"] = artUrl

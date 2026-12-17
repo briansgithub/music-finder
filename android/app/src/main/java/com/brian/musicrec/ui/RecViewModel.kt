@@ -32,6 +32,7 @@ import com.brian.musicrec.core.engine.DiscoveryPick
 import com.brian.musicrec.core.engine.DiscoveryTrait
 import com.brian.musicrec.core.engine.GenreTaxonomy
 import com.brian.musicrec.core.engine.LocalEngine
+import com.brian.musicrec.core.engine.MetadataEnricher
 import com.brian.musicrec.core.engine.SocialPeerRow
 import com.brian.musicrec.core.engine.YouTubeLikedClassifier
 import com.brian.musicrec.core.engine.normalizeKey
@@ -45,6 +46,7 @@ import com.brian.musicrec.work.RefillWorker
 import com.brian.musicrec.work.SyncWorker
 import com.brian.musicrec.work.YouTubeSyncRunner
 import com.brian.musicrec.work.YouTubeSyncWorker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -109,7 +111,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     var discoveryNotice by mutableStateOf<String?>(null)
         private set
 
-    private data class DiscoveryTurn(val position: Int, val detour: DiscoveryDetour?)
+    private data class DiscoveryTurn(
+        val position: Int,
+        val detour: DiscoveryDetour?,
+        val wasRandomMode: Boolean = false,
+    )
     private val discoveryUndo = LinkedHashMap<String, DiscoveryTurn>()
 
     var whyOpen by mutableStateOf(false)
@@ -195,7 +201,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     var genreRefilling by mutableStateOf(false)
         private set
 
-    // Instant Random & Radio preloading state
+    // Dual parallel queues (Personal/Active Feed + Unconstrained Random) & Radio preloading state
+    var randomMode by mutableStateOf(false)
+        private set
+    var personalQueueReadyCount by mutableIntStateOf(0)
+        private set
     var randomQueueReadyCount by mutableIntStateOf(0)
         private set
     var radioWarmedForCurrent by mutableStateOf(false)
@@ -226,16 +236,24 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingYtAction: ((String) -> Unit)? = null
     private var pendingVisibleDriveBackup: Boolean = false
 
-    // ---- next-card, Radio, & Random preload pipelines + debounced sync ----
-    @Volatile private var prefetched: LocalEngine.Prefetched? = null
-    private var prefetchJob: Job? = null
-    @Volatile private var prefetchToken = 0L
+    // ---- Parallel Personal & Random preload queues + Radio warmup + debounced sync ----
+    private val queueTargetSize = 3
+    private val personalQueueLock = Any()
+    private val personalQueue = ArrayDeque<LocalEngine.Prefetched>()
+    private var personalTopUpJob: Job? = null
+    @Volatile private var personalQueueGen = 0L
+    private var parkedPersonalRec: Recommendation? = null
+
     private var settleJob: Job? = null
     private var debouncedSyncJob: Job? = null
     private var autoRefillRunning = false
+
     private val randomQueueLock = Any()
     private val randomQueue = ArrayDeque<LocalEngine.PreparedWildcard>()
     private var randomTopUpJob: Job? = null
+    private var randomFirstReadySignal = CompletableDeferred<Unit>()
+    private var parkedRandomRec: Recommendation? = null
+
     @Volatile private var radioWarmupKey: String = ""
     @Volatile private var radioWarmupRecs: List<Recommendation> = emptyList()
     private var radioWarmupJob: Job? = null
@@ -269,19 +287,25 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshBucketsAndSocial()
         viewModelScope.launch { restoreSavedScope() }
+        if (!useRemote) scheduleRandomQueueTopUp()
         refreshSkipList()
         QuickRateReceiver.onRatedFromNotification = { scope, advanced, next ->
             viewModelScope.launch {
                 invalidatePrefetch("notification quick-rate")
                 markDataDirtyAndSync()
                 if (!useRemote && scope == activeScope && advanced && !busy) {
-                    previewPlayer.stop(releaseSession = true)
-                    discoveryDetour = null
-                    discoveryNotice = null
-                    rec = next
-                    whyOpen = false
-                    refreshCurrentTrackBuckets(next)
-                    if (next == null) findReleaseRelaxation() else schedulePrefetch()
+                    if (randomMode) {
+                        parkedPersonalRec = next
+                        schedulePrefetch()
+                    } else {
+                        previewPlayer.stop(releaseSession = true)
+                        discoveryDetour = null
+                        discoveryNotice = null
+                        rec = next
+                        whyOpen = false
+                        refreshCurrentTrackBuckets(next)
+                        if (next == null) findReleaseRelaxation() else schedulePrefetch()
+                    }
                 } else {
                     schedulePrefetch()
                 }
@@ -316,13 +340,66 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             .apply()
     }
 
+    /** Invalidates ONLY the Personal/Active Feed queue (never disturbs the unconstrained Random queue). */
     private fun invalidatePrefetch(why: String) {
-        if (prefetched != null) DebugLog.info("prefetch dropped: $why")
-        prefetched = null
-        prefetchToken++
-        prefetchJob?.cancel()
-        prefetchJob = null
-        previewPlayer.clearStandby()
+        val dropped = synchronized(personalQueueLock) {
+            val n = personalQueue.size
+            personalQueue.clear()
+            n
+        }
+        if (dropped > 0) DebugLog.info("personal queue dropped ($dropped): $why")
+        personalQueueGen++
+        personalTopUpJob?.cancel()
+        personalTopUpJob = null
+        personalQueueReadyCount = 0
+        previewPlayer.clearStandby(PreviewPlayer.StandbySlot.PERSONAL)
+    }
+
+    private fun clearRandomQueue(why: String) {
+        randomTopUpJob?.cancel()
+        randomTopUpJob = null
+        synchronized(randomQueueLock) {
+            if (randomQueue.isNotEmpty()) DebugLog.info("random queue cleared (${randomQueue.size}): $why")
+            randomQueue.clear()
+            randomFirstReadySignal.complete(Unit)
+            randomFirstReadySignal = CompletableDeferred()
+        }
+        randomQueueReadyCount = 0
+        parkedRandomRec = null
+        previewPlayer.clearStandby(PreviewPlayer.StandbySlot.RANDOM)
+    }
+
+    private fun pruneRandomQueue(excludeKey: String? = null, excludeArtistKey: String? = null) {
+        val removedHead: Boolean
+        val newHeadKey: String?
+        val newSize: Int
+        synchronized(randomQueueLock) {
+            val oldHead = randomQueue.firstOrNull()?.key
+            val kept = randomQueue.filterNot { w ->
+                (excludeKey != null && w.key == excludeKey) ||
+                    (excludeArtistKey != null && Affinity.artistKey(w.rec.artist) == excludeArtistKey)
+            }
+            if (kept.size == randomQueue.size) return
+            randomQueue.clear()
+            kept.forEach { randomQueue.addLast(it) }
+            newSize = randomQueue.size
+            newHeadKey = randomQueue.firstOrNull()?.key
+            removedHead = oldHead != null && oldHead != newHeadKey
+            if (newSize == 0 && randomFirstReadySignal.isCompleted) {
+                randomFirstReadySignal = CompletableDeferred()
+            }
+        }
+        randomQueueReadyCount = newSize
+        if (removedHead && parkedRandomRec == null) {
+            if (newHeadKey != null && previewsEnabled) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    previewPlayer.prepareStandbyFromCache(newHeadKey, PreviewPlayer.StandbySlot.RANDOM)
+                }
+            } else {
+                previewPlayer.clearStandby(PreviewPlayer.StandbySlot.RANDOM)
+            }
+        }
+        if (newSize < queueTargetSize && !useRemote) scheduleRandomQueueTopUp()
     }
 
     private fun trackInfoOf(r: Recommendation) = PreviewPlayer.TrackInfo(
@@ -333,64 +410,158 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         artworkUrl = r.artworkUrl,
     )
 
-    private fun schedulePrefetch() {
-        val current = rec ?: return
-        if (useRemote) return
-        if (discoveryDetour != null || (discoveryMix != DiscoveryMix.OFF && radioLabel.isEmpty())) {
-            scheduleRandomQueueTopUp()
-            if (discoveryDetour == null) scheduleRadioWarmup(current)
-            return
+    /**
+     * Fast preview preloader: checks local disk cache first, then directly downloads a fresh
+     * non-expired [Recommendation.previewUrl] with zero extra Deezer/iTunes API calls, and only
+     * falls back to [LocalEngine.freshPreviewUrls] when the URL is missing, expired, or fails.
+     */
+    private fun preloadPreviewFast(
+        e: LocalEngine,
+        target: Recommendation,
+        standbySlot: PreviewPlayer.StandbySlot? = null,
+    ): Boolean {
+        if (!previewsEnabled) return false
+        val key = normalizeKey(target.artist, target.title)
+        if (previewPlayer.isPreloaded(key)) {
+            if (standbySlot != null) previewPlayer.prepareStandbyFromCache(key, standbySlot)
+            return true
         }
-        prefetchJob?.cancel()
+        val direct = target.previewUrl
+        if (direct.isNotBlank() && !MetadataEnricher.isDeezerUrlExpired(direct)) {
+            if (previewPlayer.preload(key, direct, prepareStandby = standbySlot != null, standbySlot = standbySlot ?: PreviewPlayer.StandbySlot.PERSONAL)) {
+                return true
+            }
+        }
+        val urls = runCatching { e.freshPreviewUrls(target) }.getOrDefault(emptyList())
+        return if (urls.isNotEmpty()) {
+            previewPlayer.preloadAny(key, urls, prepareStandby = standbySlot != null, standbySlot = standbySlot ?: PreviewPlayer.StandbySlot.PERSONAL)
+        } else false
+    }
+
+    private fun warmStandbyFromCacheAsync(target: Recommendation?, slot: PreviewPlayer.StandbySlot) {
+        if (!previewsEnabled || target == null) return
+        val key = normalizeKey(target.artist, target.title)
+        viewModelScope.launch(Dispatchers.IO) {
+            previewPlayer.prepareStandbyFromCache(key, slot)
+        }
+    }
+
+    private fun popPersonalPrefetched(excludeArtistKey: String? = null): LocalEngine.Prefetched? {
+        var picked: LocalEngine.Prefetched? = null
+        var nextHeadKey: String? = null
+        var remaining = 0
+        synchronized(personalQueueLock) {
+            while (personalQueue.isNotEmpty()) {
+                val cand = personalQueue.removeFirst()
+                if (excludeArtistKey != null && Affinity.artistKey(cand.rec.artist) == excludeArtistKey) {
+                    continue
+                }
+                picked = cand
+                break
+            }
+            nextHeadKey = personalQueue.firstOrNull()?.key
+            remaining = personalQueue.size
+        }
+        personalQueueReadyCount = remaining
+        if (nextHeadKey != null && parkedPersonalRec == null && previewsEnabled) {
+            viewModelScope.launch(Dispatchers.IO) {
+                previewPlayer.prepareStandbyFromCache(nextHeadKey!!, PreviewPlayer.StandbySlot.PERSONAL)
+            }
+        }
+        return picked
+    }
+
+    private fun popRandomPrepared(): LocalEngine.PreparedWildcard? {
+        val picked: LocalEngine.PreparedWildcard?
+        val nextHeadKey: String?
+        val remaining: Int
+        synchronized(randomQueueLock) {
+            picked = randomQueue.removeFirstOrNull()
+            nextHeadKey = randomQueue.firstOrNull()?.key
+            remaining = randomQueue.size
+            if (remaining == 0 && randomFirstReadySignal.isCompleted) {
+                randomFirstReadySignal = CompletableDeferred()
+            }
+        }
+        randomQueueReadyCount = remaining
+        if (nextHeadKey != null && parkedRandomRec == null && previewsEnabled) {
+            viewModelScope.launch(Dispatchers.IO) {
+                previewPlayer.prepareStandbyFromCache(nextHeadKey, PreviewPlayer.StandbySlot.RANDOM)
+            }
+        }
+        return picked
+    }
+
+    private fun schedulePrefetch() {
+        if (useRemote) return
+        // Always keep BOTH parallel queues topped up independently!
+        scheduleRandomQueueTopUp()
+        val current = if (randomMode) parkedPersonalRec else rec
+        if (discoveryDetour == null && (discoveryMix == DiscoveryMix.OFF || radioLabel.isNotEmpty())) {
+            schedulePersonalQueueTopUp()
+        }
+        if (discoveryDetour == null && current != null && !randomMode) {
+            scheduleRadioWarmup(current)
+        }
+    }
+
+    /** Parallel Queue A: keep [targetSize] Personal/Active-Feed cards prefetched, enriched, and audio-cached. */
+    private fun schedulePersonalQueueTopUp(targetSize: Int = queueTargetSize) {
+        if (useRemote) return
+        if (discoveryDetour != null || (discoveryMix != DiscoveryMix.OFF && radioLabel.isEmpty())) return
+        val sizeNow = synchronized(personalQueueLock) { personalQueue.size }
+        if (sizeNow >= targetSize) return
+        if (personalTopUpJob?.isActive == true) return
         val lane = dials.lane.ifBlank { "auto" }
         val genres = dials.enabledGenres
-        val token = ++prefetchToken
-        val forCard = rec
-        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+        val gen = personalQueueGen
+        personalTopUpJob = viewModelScope.launch(Dispatchers.IO) {
             val e = localEngine()
-            val p0 = runCatching { engine().prefetchNext(lane, genres) }
-                .onFailure { DebugLog.error("prefetch failed", it) }.getOrNull()
-            // Enrich card #1 (artwork, tags, fresh 30s preview URL) before storing it as ready.
-            val p = if (p0 != null && allowOnlineLookup) {
-                val enriched = runCatching { e.enrichRecommendation(p0.rec) }.getOrNull()
-                if (enriched != null) p0.copy(rec = enriched) else p0
-            } else p0
-            if (token == prefetchToken && rec?.artist == forCard?.artist && rec?.title == forCard?.title) {
-                prefetched = p
-            }
-            // Preload the next 2 upcoming 30-second previews (card #1 pre-prepared in standby,
-            // card #2 cached on local disk) so skipping/meh has zero buffering delay.
-            if (previewsEnabled && token == prefetchToken) {
-                val upcoming = buildList {
-                    if (p != null) add(p.rec)
-                    val peeked = runCatching { e.peekUpcoming(2, lane, genres) }.getOrDefault(emptyList())
-                    for (cand in peeked) {
-                        val ck = normalizeKey(cand.artist, cand.title)
-                        if (none { normalizeKey(it.artist, it.title) == ck }) add(cand)
-                        if (size >= 2) break
+            while (gen == personalQueueGen) {
+                val snapshot = synchronized(personalQueueLock) { personalQueue.toList() }
+                if (snapshot.size >= targetSize) break
+                val batch = runCatching {
+                    e.prefetchQueued(
+                        count = targetSize,
+                        existing = snapshot,
+                        lane = lane,
+                        enabledGenres = genres,
+                        videoWaitMs = 0L,
+                    )
+                }.onFailure { DebugLog.error("personal queue prefetch failed", it) }.getOrDefault(emptyList())
+                if (batch.isEmpty()) break
+                var addedAny = false
+                for (item in batch) {
+                    if (gen != personalQueueGen) return@launch
+                    val enriched = if (allowOnlineLookup) {
+                        runCatching { e.enrichRecommendation(item.rec) }.getOrNull() ?: item.rec
+                    } else item.rec
+                    val ready = item.copy(rec = enriched)
+                    val shouldPrepareStandby = synchronized(personalQueueLock) {
+                        personalQueue.isEmpty() && parkedPersonalRec == null
                     }
-                }
-                upcoming.forEachIndexed { idx, up ->
-                    if (token != prefetchToken) return@launch
-                    val key = normalizeKey(up.artist, up.title)
-                    val urls = runCatching { e.freshPreviewUrls(up) }.getOrDefault(emptyList())
-                    if (urls.isNotEmpty()) {
-                        previewPlayer.preloadAny(key, urls, prepareStandby = (idx == 0))
+                    preloadPreviewFast(
+                        e,
+                        ready.rec,
+                        standbySlot = if (shouldPrepareStandby) PreviewPlayer.StandbySlot.PERSONAL else null,
+                    )
+                    if (gen != personalQueueGen) return@launch
+                    val newCount = synchronized(personalQueueLock) {
+                        if (personalQueue.none { it.key == ready.key }) {
+                            personalQueue.addLast(ready)
+                            addedAny = true
+                        }
+                        personalQueue.size
                     }
+                    withContext(Dispatchers.Main) { personalQueueReadyCount = newCount }
+                    DebugLog.info("personal queue topped up ($newCount/$targetSize): ${ready.rec.artist} – ${ready.rec.title}")
                 }
-            }
-            // Priority 2: Warm up top 2 Radio tracks for the currently displayed card.
-            if (token == prefetchToken && forCard != null) {
-                scheduleRadioWarmup(forCard)
-            }
-            // Priority 3: Keep 3 Random unexplored wildcards pre-queued + audio-cached.
-            if (token == prefetchToken) {
-                scheduleRandomQueueTopUp()
+                if (!addedAny) break
             }
         }
     }
 
-    /** Background Priority 2: pre-select & cache 30s audio for the top 2 Radio tracks of [target]. */
+    /** Background non-blocking warmup for top 2 Radio tracks of [target] (never blocks Personal or Random queues). */
     private fun scheduleRadioWarmup(target: Recommendation) {
         if (useRemote) return
         val targetKey = normalizeKey(target.artist, target.title)
@@ -401,6 +572,8 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         radioWarmedForCurrent = false
         radioWarmupJob?.cancel()
         radioWarmupJob = viewModelScope.launch(Dispatchers.IO) {
+            // Brief yield so Personal #1 and Random #1 always claim first network slots on cold start.
+            delay(350)
             val e = localEngine()
             if (allowOnlineLookup && LocalEngineHolder.isOnline(getApplication())) {
                 runCatching { e.warmRadioFor(target.artist, target.title, target.tags, target.relatedToArtists, minLocalMatches = 3) }
@@ -413,9 +586,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (previewsEnabled) {
                 for (r in enriched) {
-                    val key = normalizeKey(r.artist, r.title)
-                    val urls = runCatching { e.freshPreviewUrls(r) }.getOrDefault(emptyList())
-                    if (urls.isNotEmpty()) previewPlayer.preloadAny(key, urls, prepareStandby = false)
+                    preloadPreviewFast(e, r, standbySlot = null)
                 }
             }
             radioWarmupKey = targetKey
@@ -426,32 +597,56 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Background Priority 3: keep 3 distinct unexplored Random wildcards fetched, enriched, & audio-cached. */
-    private fun scheduleRandomQueueTopUp(targetSize: Int = 3) {
+    /** Parallel Queue B: keep [targetSize] distinct unconstrained Random wildcards pre-queued & audio-cached. */
+    private fun scheduleRandomQueueTopUp(targetSize: Int = queueTargetSize) {
         if (useRemote) return
         if (randomTopUpJob?.isActive == true) return
         randomTopUpJob = viewModelScope.launch(Dispatchers.IO) {
             val e = localEngine()
-            while (true) {
-                val (sizeNow, exclKeys, exclStyles) = synchronized(randomQueueLock) {
-                    Triple(
-                        randomQueue.size,
-                        randomQueue.map { it.key }.toSet(),
-                        randomQueue.map { it.styleLabel }.toSet(),
+            try {
+                while (true) {
+                    val (sizeNow, exclKeys, exclStyles) = synchronized(randomQueueLock) {
+                        val extraKeys = buildSet {
+                            parkedRandomRec?.let { add(normalizeKey(it.artist, it.title)) }
+                            if (randomMode) rec?.let { add(normalizeKey(it.artist, it.title)) }
+                        }
+                        Triple(
+                            randomQueue.size,
+                            randomQueue.map { it.key }.toSet() + extraKeys,
+                            randomQueue.map { it.styleLabel }.toSet(),
+                        )
+                    }
+                    if (sizeNow >= targetSize) break
+                    val prepared = runCatching {
+                        e.prepareWildcard(
+                            excludeKeys = exclKeys,
+                            excludeStyles = exclStyles,
+                            resolveVideoOnline = false,
+                            unconstrained = true,
+                        )
+                    }.getOrNull() ?: break
+                    val shouldPrepareStandby = synchronized(randomQueueLock) {
+                        randomQueue.isEmpty() && parkedRandomRec == null
+                    }
+                    preloadPreviewFast(
+                        e,
+                        prepared.rec,
+                        standbySlot = if (shouldPrepareStandby) PreviewPlayer.StandbySlot.RANDOM else null,
                     )
+                    val newCount = synchronized(randomQueueLock) {
+                        if (randomQueue.none { it.key == prepared.key }) randomQueue.addLast(prepared)
+                        if (randomQueue.isNotEmpty() && !randomFirstReadySignal.isCompleted) {
+                            randomFirstReadySignal.complete(Unit)
+                        }
+                        randomQueue.size
+                    }
+                    withContext(Dispatchers.Main) { randomQueueReadyCount = newCount }
+                    DebugLog.info("random queue topped up ($newCount/$targetSize): ${prepared.rec.artist} – ${prepared.rec.title} (${prepared.styleLabel})")
                 }
-                if (sizeNow >= targetSize) break
-                val prepared = runCatching { e.prepareWildcard(exclKeys, exclStyles) }.getOrNull() ?: break
-                if (previewsEnabled) {
-                    val urls = runCatching { e.freshPreviewUrls(prepared.rec) }.getOrDefault(emptyList())
-                    if (urls.isNotEmpty()) previewPlayer.preloadAny(prepared.key, urls, prepareStandby = false)
+            } finally {
+                synchronized(randomQueueLock) {
+                    if (!randomFirstReadySignal.isCompleted) randomFirstReadySignal.complete(Unit)
                 }
-                val newCount = synchronized(randomQueueLock) {
-                    if (randomQueue.none { it.key == prepared.key }) randomQueue.addLast(prepared)
-                    randomQueue.size
-                }
-                withContext(Dispatchers.Main) { randomQueueReadyCount = newCount }
-                DebugLog.info("random queue topped up ($newCount/$targetSize): ${prepared.rec.artist} – ${prepared.rec.title} (${prepared.styleLabel})")
             }
         }
     }
@@ -542,59 +737,204 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekPreview(fraction: Float) = previewPlayer.seekToFraction(fraction)
 
-    private suspend fun serveWildcard(): Recommendation? {
-        val queued = synchronized(randomQueueLock) {
-            randomQueue.removeFirstOrNull().also { randomQueueReadyCount = randomQueue.size }
+    private suspend fun serveFeedWildcard(): Recommendation? = withContext(Dispatchers.IO) {
+        val engine = localEngine()
+        engine.prepareWildcard(resolveVideoOnline = false, unconstrained = false)
+            ?.let { engine.servePreparedWildcard(it) }
+    }
+
+    /**
+     * Serve one unconstrained Random track from [randomQueue], awaiting an in-flight cold-start
+     * fetch before falling back to a direct fast fetch (no blocking video resolve).
+     */
+    private suspend fun awaitAndServeUnconstrainedRandom(): Recommendation? {
+        var queued = popRandomPrepared()
+        if (queued == null) {
+            scheduleRandomQueueTopUp()
+            val signal = synchronized(randomQueueLock) { randomFirstReadySignal }
+            runCatching { kotlinx.coroutines.withTimeout(3_000L) { signal.await() } }
+            queued = popRandomPrepared()
         }
         return withContext(Dispatchers.IO) {
             val engine = localEngine()
             queued?.let { engine.servePreparedWildcard(it) }
-                ?: engine.prepareWildcard()?.let { engine.servePreparedWildcard(it) }
+                ?: engine.prepareWildcard(resolveVideoOnline = false, unconstrained = true)
+                    ?.let { engine.servePreparedWildcard(it) }
         }
     }
 
-    fun tossRandomSong() = viewModelScope.launch {
+    /**
+     * Toggle between the active Personal/Feed queue ([enabled] = false) and the unconstrained
+     * parallel Random queue ([enabled] = true), parking the unrated card in the queue you leave
+     * so switching back restores your exact spot instantaneously (< 5 ms).
+     */
+    fun setRandomMode(enabled: Boolean) = viewModelScope.launch {
         if (useRemote || busy || wildcardLoading) return@launch
-        busy = true
-        wildcardLoading = true
-        try {
-            settleJob?.join()
+        if (randomMode == enabled) return@launch
+        val t0 = System.nanoTime()
+        settleJob?.join()
+        if (useRemote || busy || wildcardLoading || randomMode == enabled) return@launch
+        val keepPlaying = previewPlayer.isActivelyPlaying() || autoPlayPreview
+        discoveryNotice = null
+        freshExhausted = null
+        releaseRelaxation = null
+
+        if (enabled) {
+            val leavingPersonal = rec
+            parkedPersonalRec = leavingPersonal
+            warmStandbyFromCacheAsync(leavingPersonal, PreviewPlayer.StandbySlot.PERSONAL)
             discoveryDetour = null
-            discoveryUndo.clear()
-            if (radioLabel.isNotEmpty()) {
-                withContext(Dispatchers.IO) { localEngine().clearRadio() }
-                radioLabel = ""
-                dials = dials.copy(radioSeedLabel = "")
-            }
-            discoveryNotice = null
-            status = "Finding a random track…"
-            val r = serveWildcard()
-            if (r == null) {
-                discoveryNotice = "Couldn't find a new random track right now."
+            randomMode = true
+
+            val restored = parkedRandomRec
+            if (restored != null) {
+                parkedRandomRec = null
+                rec = restored
+                whyOpen = false
+                refreshCurrentTrackBuckets(restored)
+                if (previewsEnabled && keepPlaying) startPreview(restored, toggleIfSame = false)
+                else previewPlayer.stop(releaseSession = false)
+                if (restored.ytmHandoff != "watch") upgradeVideoLater(restored)
+                status = "Random · ${restored.artist} – ${restored.title}"
+                val headKey = synchronized(randomQueueLock) { randomQueue.firstOrNull()?.key }
+                if (headKey != null && previewsEnabled) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        previewPlayer.prepareStandbyFromCache(headKey, PreviewPlayer.StandbySlot.RANDOM)
+                    }
+                }
+                scheduleRandomQueueTopUp()
+                DebugLog.info("toggle→random ${(System.nanoTime() - t0) / 1_000_000} ms (restored parked)")
                 return@launch
             }
-            rec = r
-            whyOpen = false
-            freshExhausted = null
-            refreshCurrentTrackBuckets(r)
-            if (previewsEnabled) startPreview(r, toggleIfSame = false)
-            if (r.ytmHandoff != "watch") upgradeVideoLater(r)
-            status = "Random · ${r.artist} – ${r.title}"
-        } catch (e: Exception) {
-            DebugLog.error("tossRandomSong failed", e)
-            discoveryNotice = "Couldn't find a random track right now."
-        } finally {
-            wildcardLoading = false
-            busy = false
-            invalidatePrefetch("random wildcard")
-            schedulePrefetch()
+
+            val queued = popRandomPrepared()
+            if (queued != null) {
+                rec = queued.rec
+                whyOpen = false
+                if (previewsEnabled && keepPlaying) startPreview(queued.rec, toggleIfSame = false)
+                else previewPlayer.stop(releaseSession = false)
+                status = "Random · ${queued.rec.artist} – ${queued.rec.title}"
+                DebugLog.info("toggle→random ${(System.nanoTime() - t0) / 1_000_000} ms (queue hit: ${queued.rec.artist} – ${queued.rec.title})")
+                settleJob = viewModelScope.launch {
+                    val served = withContext(Dispatchers.IO) { localEngine().servePreparedWildcard(queued) }
+                    if (served != null) {
+                        if (rec?.let { normalizeKey(it.artist, it.title) } == queued.key) {
+                            rec = served
+                            refreshCurrentTrackBuckets(served)
+                            if (served.ytmHandoff != "watch") upgradeVideoLater(served)
+                        }
+                    } else if (randomMode) {
+                        val fallback = awaitAndServeUnconstrainedRandom()
+                        rec = fallback
+                        if (fallback != null) {
+                            refreshCurrentTrackBuckets(fallback)
+                            if (previewsEnabled && keepPlaying) startPreview(fallback, toggleIfSame = false)
+                            if (fallback.ytmHandoff != "watch") upgradeVideoLater(fallback)
+                        } else {
+                            discoveryNotice = "Couldn't find a new random track right now."
+                        }
+                    }
+                    scheduleRandomQueueTopUp()
+                }
+                return@launch
+            }
+
+            // Cold-start fallback when tapped before randomQueue item #1 finished loading.
+            busy = true
+            wildcardLoading = true
+            status = "Finding a random track…"
+            try {
+                val r = awaitAndServeUnconstrainedRandom()
+                if (r == null) {
+                    discoveryNotice = "Couldn't find a new random track right now."
+                    return@launch
+                }
+                rec = r
+                whyOpen = false
+                refreshCurrentTrackBuckets(r)
+                if (previewsEnabled && keepPlaying) startPreview(r, toggleIfSame = false)
+                else previewPlayer.stop(releaseSession = false)
+                if (r.ytmHandoff != "watch") upgradeVideoLater(r)
+                status = "Random · ${r.artist} – ${r.title}"
+                DebugLog.info("toggle→random ${(System.nanoTime() - t0) / 1_000_000} ms (cold await)")
+            } catch (e: Exception) {
+                DebugLog.error("setRandomMode(true) failed", e)
+                discoveryNotice = "Couldn't find a random track right now."
+            } finally {
+                wildcardLoading = false
+                busy = false
+                scheduleRandomQueueTopUp()
+            }
+        } else {
+            val leavingRandom = rec
+            parkedRandomRec = leavingRandom
+            warmStandbyFromCacheAsync(leavingRandom, PreviewPlayer.StandbySlot.RANDOM)
+            randomMode = false
+
+            val restored = parkedPersonalRec
+            if (restored != null) {
+                parkedPersonalRec = null
+                rec = restored
+                whyOpen = false
+                refreshCurrentTrackBuckets(restored)
+                if (previewsEnabled && keepPlaying) startPreview(restored, toggleIfSame = false)
+                else previewPlayer.stop(releaseSession = false)
+                if (restored.ytmHandoff != "watch") upgradeVideoLater(restored)
+                status = "OK · $activeScopeLabel"
+                val headKey = synchronized(personalQueueLock) { personalQueue.firstOrNull()?.key }
+                if (headKey != null && previewsEnabled) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        previewPlayer.prepareStandbyFromCache(headKey, PreviewPlayer.StandbySlot.PERSONAL)
+                    }
+                }
+                schedulePersonalQueueTopUp()
+                DebugLog.info("toggle→personal ${(System.nanoTime() - t0) / 1_000_000} ms (restored parked)")
+                return@launch
+            }
+
+            val queued = popPersonalPrefetched()
+            if (queued != null) {
+                rec = queued.rec
+                whyOpen = false
+                if (previewsEnabled && keepPlaying) startPreview(queued.rec, toggleIfSame = false)
+                else previewPlayer.stop(releaseSession = false)
+                val lane = dials.lane.ifBlank { "auto" }
+                val genres = dials.enabledGenres
+                settleJob = viewModelScope.launch {
+                    val s = withContext(Dispatchers.IO) { localEngine().showPrefetched(queued, lane, genres) }
+                    val shownRec = s.rec
+                    if (!s.usedPrefetch) {
+                        rec = shownRec
+                        if (previewsEnabled && keepPlaying && shownRec != null) startPreview(shownRec, toggleIfSame = false)
+                    } else if (shownRec != null && rec?.let { normalizeKey(it.artist, it.title) } == queued.key) {
+                        rec = shownRec
+                    }
+                    refreshCurrentTrackBuckets(rec)
+                    rec?.let { cur ->
+                        if (cur.ytmHandoff != "watch") upgradeVideoLater(cur)
+                        enrichCurrentLater(cur)
+                    }
+                    schedulePersonalQueueTopUp()
+                }
+                return@launch
+            }
+
+            loadNext(forceContinuePreview = keepPlaying)
         }
     }
+
+    fun tossRandomSong() = setRandomMode(true)
 
     fun startDiscoveryDetour(anchor: Recommendation, trait: DiscoveryTrait? = null) = viewModelScope.launch {
         if (useRemote || busy) return@launch
         settleJob?.join()
         if (busy) return@launch
+        if (randomMode) {
+            parkedRandomRec = rec
+            warmStandbyFromCacheAsync(rec, PreviewPlayer.StandbySlot.RANDOM)
+            randomMode = false
+        }
+        parkedPersonalRec = null
         discoveryDetour = DiscoveryDetour(anchor, trait)
         discoveryUndo.clear()
         invalidatePrefetch("discovery detour")
@@ -618,7 +958,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val lane = if (useRemote) dials.lane.ifBlank { "auto" } else "auto"
         val genres = if (useRemote) dials.enabledGenres else null
         var message: String? = null
-        val turn = DiscoveryTurn(mixPosition, discoveryDetour)
+        val turn = DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false)
         val detour = discoveryDetour
         if (detour != null && detour.remaining > 0) {
             val pick = withContext(Dispatchers.IO) {
@@ -642,7 +982,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val kind = if (!useRemote && radioLabel.isEmpty()) discoveryMix.picks.getOrNull(mixPosition) else null
         val pick = when {
             kind == null -> null
-            kind == DiscoveryPick.WILDCARD -> serveWildcard()
+            kind == DiscoveryPick.WILDCARD -> serveFeedWildcard()
             else -> withContext(Dispatchers.IO) { localEngine().nextDiscoveryPick(lane, genres, kind) }
         }
         val next = pick ?: withContext(Dispatchers.IO) { engine().next(lane, genres) }
@@ -964,7 +1304,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         t0: Long,
         continuePreview: Boolean,
     ) {
-        prefetched = null
+        rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
         rec = p.rec
         whyOpen = false
         // Start the pre-prepared standby 30s preview IMMEDIATELY (zero buffering gap!).
@@ -973,7 +1313,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             previewPlayer.stop(releaseSession = false)
         }
-        DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, prefetched ${p.rec.artist} – ${p.rec.title}, computed in ${p.computeMs} ms)")
+        DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, personal queue ${p.rec.artist} – ${p.rec.title}, computed in ${p.computeMs} ms)")
         val lane = dials.lane.ifBlank { "auto" }
         val genres = dials.enabledGenres
         settleJob = viewModelScope.launch {
@@ -984,24 +1324,35 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                     Triple(depth, e.showPrefetched(p, lane, genres), rating == "skip" && e.isAutoSkippedArtist(r.artist))
                 }
                 undoDepth = maxOf(0, depth)
-                if (artistSkipped) showArtistSkipped(r.artist) else discoveryNotice = null
+                if (artistSkipped) {
+                    pruneRandomQueue(excludeArtistKey = Affinity.artistKey(r.artist))
+                    showArtistSkipped(r.artist)
+                } else {
+                    discoveryNotice = null
+                }
                 if (!s.usedPrefetch) {
                     val swapped = s.rec
-                    rec = swapped
-                    DebugLog.info("prefetch swap (${s.reason}) → ${swapped?.let { "${it.artist} – ${it.title}" } ?: "nothing left"} after ${(System.nanoTime() - t0) / 1_000_000} ms")
-                    if (previewsEnabled && continuePreview && swapped != null) {
-                        startPreview(swapped, toggleIfSame = false)
-                    } else if (swapped == null) {
-                        previewPlayer.stop(releaseSession = true)
+                    if (!randomMode) {
+                        rec = swapped
+                        DebugLog.info("prefetch swap (${s.reason}) → ${swapped?.let { "${it.artist} – ${it.title}" } ?: "nothing left"} after ${(System.nanoTime() - t0) / 1_000_000} ms")
+                        if (previewsEnabled && continuePreview && swapped != null) {
+                            startPreview(swapped, toggleIfSame = false)
+                        } else if (swapped == null) {
+                            previewPlayer.stop(releaseSession = true)
+                        }
+                    } else {
+                        parkedPersonalRec = swapped
                     }
                 } else if (s.rec != null && rec?.title == p.rec.title && rec?.artist == p.rec.artist) {
                     rec = s.rec
                 }
-                status = if (rec == null) "No recommendation" else "OK · $activeScopeLabel (prefetched)"
-                refreshCurrentTrackBuckets(rec)
-                rec?.let { cur ->
-                    if (cur.ytmHandoff != "watch") upgradeVideoLater(cur)
-                    enrichCurrentLater(cur)
+                if (!randomMode) {
+                    status = if (rec == null) "No recommendation" else "OK · $activeScopeLabel (queued)"
+                    refreshCurrentTrackBuckets(rec)
+                    rec?.let { cur ->
+                        if (cur.ytmHandoff != "watch") upgradeVideoLater(cur)
+                        enrichCurrentLater(cur)
+                    }
                 }
                 schedulePrefetch()
                 maybeTriggerLowWaterRefill()
@@ -1012,6 +1363,127 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Instant rate/skip/not_now inside Random mode: pops immediately from [randomQueue] and settles on IO. */
+    private suspend fun rateInRandomMode(
+        r: Recommendation,
+        rating: String,
+        t0: Long,
+        continuePreview: Boolean,
+        personalRatingOverride: String? = rating,
+        bucketRatings: Map<String, String> = emptyMap(),
+        alreadyKnown: Boolean = false,
+    ) {
+        rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, null, wasRandomMode = true))
+        val ratedKey = normalizeKey(r.artist, r.title)
+        val nextQueued = popRandomPrepared()
+        if (nextQueued != null) {
+            rec = nextQueued.rec
+            whyOpen = false
+            if (previewsEnabled && continuePreview) startPreview(nextQueued.rec, toggleIfSame = false)
+            else previewPlayer.stop(releaseSession = false)
+            DebugLog.info("tap→random ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, random queue ${nextQueued.rec.artist} – ${nextQueued.rec.title})")
+            settleJob = viewModelScope.launch {
+                try {
+                    val (depth, served, artistSkipped) = withContext(Dispatchers.IO) {
+                        val e = localEngine()
+                        val d = when {
+                            alreadyKnown || bucketRatings.isNotEmpty() ->
+                                e.rateAndBucket(r, personalRatingOverride, bucketRatings, alreadyKnown = alreadyKnown, invalidatePrefetch = false)
+                            rating == "not_now" -> {
+                                e.notNow(r.artist, r.title, r.lane, shown = r)
+                                e.undoDepth()
+                            }
+                            else -> {
+                                e.rate(r.artist, r.title, rating, r.lane, r.cluster, r.confidence, shown = r)
+                                e.undoDepth()
+                            }
+                        }
+                        val skipped = rating == "skip" && e.isAutoSkippedArtist(r.artist)
+                        val s = e.servePreparedWildcard(nextQueued)
+                        Triple(d, s, skipped)
+                    }
+                    undoDepth = maxOf(0, depth)
+                    pruneRandomQueue(
+                        excludeKey = ratedKey,
+                        excludeArtistKey = if (artistSkipped) Affinity.artistKey(r.artist) else null,
+                    )
+                    if (artistSkipped) showArtistSkipped(r.artist) else discoveryNotice = null
+                    if (served != null) {
+                        if (rec?.let { normalizeKey(it.artist, it.title) } == nextQueued.key) {
+                            rec = served
+                            refreshCurrentTrackBuckets(served)
+                            if (served.ytmHandoff != "watch") upgradeVideoLater(served)
+                        }
+                    } else if (randomMode) {
+                        val swapped = awaitAndServeUnconstrainedRandom()
+                        rec = swapped
+                        if (swapped != null) {
+                            refreshCurrentTrackBuckets(swapped)
+                            if (previewsEnabled && continuePreview) startPreview(swapped, toggleIfSame = false)
+                            if (swapped.ytmHandoff != "watch") upgradeVideoLater(swapped)
+                        } else {
+                            previewPlayer.stop(releaseSession = true)
+                            discoveryNotice = "Couldn't find a new random track right now."
+                        }
+                    }
+                    if (bucketRatings.isNotEmpty()) refreshBucketsAndSocial()
+                    if (randomMode && rec != null) status = "Random · ${rec!!.artist} – ${rec!!.title}"
+                    scheduleRandomQueueTopUp()
+                    maybeTriggerLowWaterRefill()
+                    markDataDirtyAndSync()
+                } catch (e: Exception) {
+                    status = "rate failed: ${e.message}"
+                }
+            }
+            return
+        }
+
+        // Queue temporarily drained (e.g. rapid 5x skip): rate and await next unconstrained wildcard cleanly.
+        previewPlayer.stop(releaseSession = !continuePreview)
+        busy = true
+        wildcardLoading = true
+        try {
+            val (depth, artistSkipped) = withContext(Dispatchers.IO) {
+                val e = localEngine()
+                val d = when {
+                    alreadyKnown || bucketRatings.isNotEmpty() ->
+                        e.rateAndBucket(r, personalRatingOverride, bucketRatings, alreadyKnown = alreadyKnown, invalidatePrefetch = false)
+                    rating == "not_now" -> {
+                        e.notNow(r.artist, r.title, r.lane, shown = r)
+                        e.undoDepth()
+                    }
+                    else -> {
+                        e.rate(r.artist, r.title, rating, r.lane, r.cluster, r.confidence, shown = r)
+                        e.undoDepth()
+                    }
+                }
+                d to (rating == "skip" && e.isAutoSkippedArtist(r.artist))
+            }
+            undoDepth = maxOf(0, depth)
+            if (bucketRatings.isNotEmpty()) refreshBucketsAndSocial()
+            markDataDirtyAndSync()
+            val next = awaitAndServeUnconstrainedRandom()
+            rec = next
+            whyOpen = false
+            refreshCurrentTrackBuckets(next)
+            if (next != null) {
+                if (previewsEnabled && continuePreview) startPreview(next, toggleIfSame = false)
+                if (next.ytmHandoff != "watch") upgradeVideoLater(next)
+                status = "Random · ${next.artist} – ${next.title}"
+            } else {
+                discoveryNotice = "Couldn't find a new random track right now."
+            }
+            if (artistSkipped) showArtistSkipped(r.artist)
+            DebugLog.info("tap→random ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, queue drained)")
+        } catch (e: Exception) {
+            status = "rate failed: ${e.message}"
+        } finally {
+            wildcardLoading = false
+            busy = false
+            scheduleRandomQueueTopUp()
+        }
+    }
+
     fun rate(rating: String, forceContinuePreview: Boolean = false) = viewModelScope.launch {
         if (busy) return@launch
         val r = rec ?: return@launch
@@ -1019,16 +1491,20 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val continuePreview = forceContinuePreview || previewPlayer.isActivelyPlaying() || autoPlayPreview
         settleJob?.join()
         if (busy || rec?.let { normalizeKey(it.artist, it.title) } != normalizeKey(r.artist, r.title)) return@launch
-        val p = prefetched
-        // The current skip can change the eligibility of another track by the same artist.
-        val sameArtistSkip = rating == "skip" && p != null && Affinity.artistKey(p.rec.artist) == Affinity.artistKey(r.artist)
-        if (p != null && !useRemote && !sameArtistSkip) {
+        if (randomMode && !useRemote) {
+            rateInRandomMode(r, rating, t0, continuePreview)
+            return@launch
+        }
+        val excludeArtist = if (rating == "skip") Affinity.artistKey(r.artist) else null
+        val p = if (!useRemote) popPersonalPrefetched(excludeArtistKey = excludeArtist) else null
+        if (p != null && !useRemote) {
             rateWithPrefetch(r, rating, p, t0, continuePreview)
             return@launch
         }
         previewPlayer.stop(releaseSession = !continuePreview)
         busy = true
         try {
+            rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
             val (depth, artistSkipped) = withContext(Dispatchers.IO) {
                 if (!useRemote) {
                     val e = localEngine()
@@ -1041,7 +1517,10 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
             undoDepth = maxOf(0, depth)
             markDataDirtyAndSync()
             loadNext(forceContinuePreview = continuePreview).join()
-            if (artistSkipped) showArtistSkipped(r.artist)
+            if (artistSkipped) {
+                pruneRandomQueue(excludeArtistKey = Affinity.artistKey(r.artist))
+                showArtistSkipped(r.artist)
+            }
             DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms ($rating, no prefetch ready)")
         } catch (e: Exception) {
             status = "rate failed: ${e.message}"
@@ -1127,9 +1606,20 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val t0 = System.nanoTime()
         val continuePreview = previewPlayer.isActivelyPlaying() || autoPlayPreview
         settleJob?.join()
-        val p = prefetched
+        if (randomMode && !useRemote) {
+            rateInRandomMode(
+                r = r,
+                rating = personalRating ?: "like",
+                t0 = t0,
+                continuePreview = continuePreview,
+                personalRatingOverride = personalRating,
+                bucketRatings = bucketRatings,
+            )
+            return
+        }
+        val p = if (!busy) popPersonalPrefetched() else null
         if (p != null && !busy) {
-            prefetched = null
+            rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
             rec = p.rec
             whyOpen = false
             if (previewsEnabled && continuePreview) startPreview(p.rec, toggleIfSame = false)
@@ -1157,13 +1647,14 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 schedulePrefetch()
                 scheduleDebouncedSync()
                 status = "Saved (${personalRating ?: "playlist"} + ${bucketRatings.size} bucket)"
-                DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms (rateAndBucket prefetched)")
+                DebugLog.info("tap→card ${(System.nanoTime() - t0) / 1_000_000} ms (rateAndBucket queued)")
             }
             return
         }
         previewPlayer.stop(releaseSession = !continuePreview)
         busy = true
         try {
+            rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
             undoDepth = withContext(Dispatchers.IO) { localEngine().rateAndBucket(r, personalRating, bucketRatings) }
             refreshBucketsAndSocial()
             scheduleDebouncedSync()
@@ -1178,10 +1669,23 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         settleJob?.join()
         if (busy || rec?.let { normalizeKey(it.artist, it.title) } != normalizeKey(target.artist, target.title)) return@launch
         val continuePreview = previewPlayer.isActivelyPlaying() || autoPlayPreview
+        if (randomMode) {
+            rateInRandomMode(
+                r = target,
+                rating = if (love) "love" else "already_known",
+                t0 = System.nanoTime(),
+                continuePreview = continuePreview,
+                personalRatingOverride = if (love) "love" else null,
+                alreadyKnown = true,
+            )
+            return@launch
+        }
         invalidatePrefetch("already known")
         busy = true
         try {
+            rememberDiscoveryTurn(target, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
             undoDepth = withContext(Dispatchers.IO) { localEngine().markAlreadyKnown(target, love) }
+            pruneRandomQueue(excludeKey = normalizeKey(target.artist, target.title))
             markDataDirtyAndSync()
             loadNext(forceContinuePreview = continuePreview).join()
         } catch (e: Exception) {
@@ -1196,6 +1700,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     fun rateTrackDirectly(target: Recommendation, rating: String) = viewModelScope.launch {
         if (useRemote) return@launch
         invalidatePrefetch("direct rate from list")
+        pruneRandomQueue(excludeKey = normalizeKey(target.artist, target.title))
         withContext(Dispatchers.IO) {
             localEngine().rate(target.artist, target.title, rating, target.lane, target.cluster, target.confidence, shown = target)
             undoDepth = localEngine().undoDepth()
@@ -1218,6 +1723,12 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startRadio(target: Recommendation) = viewModelScope.launch {
         if (useRemote) { status = "Seed Radio runs on-device only"; return@launch }
+        if (randomMode) {
+            parkedRandomRec = rec
+            warmStandbyFromCacheAsync(rec, PreviewPlayer.StandbySlot.RANDOM)
+            randomMode = false
+        }
+        parkedPersonalRec = null
         discoveryDetour = null
         discoveryUndo.clear()
         val targetKey = normalizeKey(target.artist, target.title)
@@ -1249,6 +1760,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearRadio() = viewModelScope.launch {
         if (useRemote) return@launch
+        parkedPersonalRec = null
         invalidatePrefetch("clear radio")
         withContext(Dispatchers.IO) { localEngine().clearRadio() }
         radioLabel = ""
@@ -1314,6 +1826,9 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
     fun setRemote(on: Boolean) {
         previewPlayer.stop(releaseSession = true)
         invalidatePrefetch("engine mode")
+        clearRandomQueue("engine mode")
+        parkedPersonalRec = null
+        randomMode = false
         useRemote = on
         discoveryDetour = null
         discoveryUndo.clear()
@@ -1324,7 +1839,10 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         rec = null
         undoDepth = if (on) 0 else localEngine().undoDepth()
         viewModelScope.launch {
-            if (!on) restoreSavedScope()
+            if (!on) {
+                restoreSavedScope()
+                scheduleRandomQueueTopUp()
+            }
             refreshDials().join()
             loadNext()
         }
@@ -1454,7 +1972,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         val r = rec ?: return@launch
         val continuePreview = previewPlayer.isActivelyPlaying() || autoPlayPreview
         settleJob?.join()
-        val p = prefetched
+        if (randomMode && !useRemote && !busy) {
+            rateInRandomMode(r, "not_now", System.nanoTime(), continuePreview)
+            return@launch
+        }
+        val p = if (!useRemote && !busy && dials.lane == "auto") popPersonalPrefetched() else null
         if (p != null && !useRemote && !busy && dials.lane == "auto") {
             rateWithPrefetch(r, "not_now", p, System.nanoTime(), continuePreview); return@launch
         }
@@ -1462,6 +1984,7 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         invalidatePrefetch("not now")
         busy = true
         try {
+            rememberDiscoveryTurn(r, DiscoveryTurn(mixPosition, discoveryDetour, wasRandomMode = false))
             val depth = withContext(Dispatchers.IO) {
                 val e = engine()
                 DebugLog.call("[${e.label}] not_now(${r.artist} – ${r.title})") { e.notNow(r) }
@@ -1497,20 +2020,32 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 undoDepth = 0
                 status = "Nothing to undo"
             } else {
-                shown?.let { discoveryUndo.remove(normalizeKey(it.artist, it.title)) }?.let {
+                val restored = res.first
+                val restoredTurn = discoveryUndo.remove(normalizeKey(restored.artist, restored.title))
+                    ?: shown?.let { discoveryUndo.remove(normalizeKey(it.artist, it.title)) }
+                val targetRandomMode = restoredTurn?.wasRandomMode ?: (restored.slot == "wildcard" && randomMode)
+                if (randomMode != targetRandomMode) {
+                    if (randomMode) {
+                        parkedRandomRec = null
+                    } else {
+                        parkedPersonalRec = null
+                    }
+                    randomMode = targetRandomMode
+                }
+                restoredTurn?.let {
                     mixPosition = it.position
                     discoveryDetour = it.detour
                 }
-                rec = res.first
+                rec = restored
                 discoveryNotice = null
-                refreshCurrentTrackBuckets(res.first)
+                refreshCurrentTrackBuckets(restored)
                 undoDepth = maxOf(0, res.second)
                 engineReachable = true
-                status = "Undone — ${res.first.artist} – ${res.first.title} is back"
+                status = "Undone — ${restored.artist} – ${restored.title} is back"
                 refreshBucketsAndSocial()
                 markDataDirtyAndSync()
                 if (previewsEnabled && continuePreview) {
-                    startPreview(res.first, toggleIfSame = false)
+                    startPreview(restored, toggleIfSame = false)
                 }
                 schedulePrefetch()
             }
@@ -1657,14 +2192,10 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
         recommendationCriteria = criteria
     }
 
+    /** Invalidates feed-dependent queues (Personal + Radio) while keeping the unconstrained Random queue warm. */
     private fun invalidateCriteriaQueues() {
         invalidatePrefetch("recommendation criteria")
-        randomTopUpJob?.cancel()
-        randomTopUpJob = null
-        synchronized(randomQueueLock) {
-            randomQueue.clear()
-            randomQueueReadyCount = 0
-        }
+        parkedPersonalRec = null
         radioWarmupJob?.cancel()
         radioWarmupKey = ""
         radioWarmupRecs = emptyList()
@@ -1712,6 +2243,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
                 discoveryMix = mix
                 mixPosition = 0
             }
+            if (randomMode) {
+                parkedRandomRec = rec
+                warmStandbyFromCacheAsync(rec, PreviewPlayer.StandbySlot.RANDOM)
+                randomMode = false
+            }
             discoveryUndo.clear()
             invalidateCriteriaQueues()
             dailyPicks = emptyList()
@@ -1727,6 +2263,11 @@ class RecViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchScope(scope: LocalEngine.FeedScope, label: String) = viewModelScope.launch {
         if (useRemote || busy || recommendationCriteria == null) return@launch
+        if (randomMode) {
+            parkedRandomRec = rec
+            warmStandbyFromCacheAsync(rec, PreviewPlayer.StandbySlot.RANDOM)
+            randomMode = false
+        }
         discoveryDetour = null
         discoveryUndo.clear()
         mixPosition = 0

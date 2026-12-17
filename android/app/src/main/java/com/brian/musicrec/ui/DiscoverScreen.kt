@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
@@ -77,6 +78,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -175,7 +179,58 @@ fun DiscoverScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (activeCriteriaParts.isNotEmpty()) {
+        if (!vm.useRemote) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !vm.randomMode,
+                    onClick = {
+                        if (vm.randomMode) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            transitionDir = -1
+                            vm.setRandomMode(false)
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    enabled = !vm.busy,
+                    icon = { Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = {
+                        Text(
+                            vm.activeScopeLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+                SegmentedButton(
+                    selected = vm.randomMode,
+                    onClick = {
+                        if (!vm.randomMode) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            transitionDir = 1
+                            vm.setRandomMode(true)
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    enabled = !vm.busy && !vm.wildcardLoading,
+                    icon = {
+                        if (vm.wildcardLoading) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    label = {
+                        Text(
+                            if (vm.wildcardLoading) "Finding…" else "Random",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+        }
+
+        if (activeCriteriaParts.isNotEmpty() && !vm.randomMode) {
             Surface(
                 onClick = { onFiltersOpenChange(true) },
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -358,12 +413,19 @@ fun DiscoverScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilledTonalButton(onClick = { onFiltersOpenChange(true) }) { Text("Edit criteria") }
-                                        if (!vm.useRemote) {
-                                            OutlinedButton(onClick = {
-                                                transitionDir = 1
-                                                vm.tossRandomSong()
-                                            }) { Text("Random") }
+                                        if (!vm.randomMode) {
+                                            FilledTonalButton(onClick = { onFiltersOpenChange(true) }) { Text("Edit criteria") }
+                                            if (!vm.useRemote) {
+                                                OutlinedButton(onClick = {
+                                                    transitionDir = 1
+                                                    vm.setRandomMode(true)
+                                                }) { Text("Switch to Random") }
+                                            }
+                                        } else {
+                                            FilledTonalButton(onClick = {
+                                                transitionDir = -1
+                                                vm.setRandomMode(false)
+                                            }) { Text("Back to ${vm.activeScopeLabel}") }
                                         }
                                     }
                                     vm.releaseRelaxation?.let { suggestion ->
@@ -539,23 +601,6 @@ fun DiscoverScreen(
                                         }
                                         Spacer(Modifier.width(6.dp))
                                         Text(if (currentRec.ytmHandoff == "watch") "YouTube Music" else "Search YT Music")
-                                    }
-                                    if (!vm.useRemote) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                transitionDir = 1
-                                                vm.tossRandomSong()
-                                            },
-                                            enabled = !vm.wildcardLoading && canRate,
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) {
-                                            if (vm.wildcardLoading) {
-                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                            } else Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(if (vm.wildcardLoading) "Finding…" else "Random")
-                                        }
                                     }
                                     if (vm.undoDepth > 0) {
                                         TextButton(

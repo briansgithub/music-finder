@@ -53,6 +53,10 @@ class PreviewPlayer(
     private val context: Context,
     private val scope: CoroutineScope,
 ) {
+    enum class StandbySlot { PERSONAL, RANDOM }
+
+    private data class StandbyEntry(val key: String, val player: MediaPlayer)
+
     data class TrackInfo(
         val key: String,
         val artist: String,
@@ -123,8 +127,7 @@ class PreviewPlayer(
     private val playerLock = Any()
     private var player: MediaPlayer? = null
     private var activeTrack: TrackInfo? = null
-    private var standbyKey: String = ""
-    private var standbyPlayer: MediaPlayer? = null
+    private val standbyPlayers = java.util.EnumMap<StandbySlot, StandbyEntry>(StandbySlot::class.java)
     private var progressJob: Job? = null
     private var playJob: Job? = null
     private var artJob: Job? = null
@@ -264,42 +267,61 @@ class PreviewPlayer(
 
     /** True if the preview audio for [key] is already cached on local disk or pre-prepared in standby. */
     fun isPreloaded(key: String): Boolean = synchronized(playerLock) {
-        standbyKey == key && standbyPlayer != null
+        standbyPlayers.values.any { it.key == key }
     } || cache.get(key) != null
 
     /**
-     * Preload a track's 30s preview onto local disk (call on IO thread).
-     * When [prepareStandby] is true, also pre-prepares a standby MediaPlayer so switching
-     * to [key] starts playback immediately (< 5 ms).
+     * Prepare a standby [MediaPlayer] for [slot] directly from the local disk cache (zero network;
+     * call on IO thread) so switching to [key] starts playback immediately (< 5 ms).
      */
-    fun preload(key: String, url: String, prepareStandby: Boolean = false): Boolean {
-        if (!isAllowedPreviewUrl(url)) return false
-        val file = cache.getOrFetch(key, url) ?: return false
-        _state.value = _state.value.copy(preloadedKeys = _state.value.preloadedKeys + key)
-        if (!prepareStandby) return true
+    fun prepareStandbyFromCache(key: String, slot: StandbySlot): Boolean {
         synchronized(playerLock) {
-            if (standbyKey == key && standbyPlayer != null) return true
+            if (standbyPlayers[slot]?.key == key) return true
         }
+        val file = cache.get(key) ?: return false
         val mp = runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(audioAttrs)
                 setDataSource(file.absolutePath)
                 prepare()
             }
-        }.onFailure { DebugLog.error("standby prepare failed for $key", it) }.getOrNull() ?: return false
+        }.onFailure { DebugLog.error("standby prepare failed for $key ($slot)", it) }.getOrNull() ?: return false
         synchronized(playerLock) {
-            releasePlayerLocked(standbyPlayer)
-            standbyKey = key
-            standbyPlayer = mp
+            releasePlayerLocked(standbyPlayers.remove(slot)?.player)
+            standbyPlayers[slot] = StandbyEntry(key, mp)
         }
-        DebugLog.info("preview preloaded & prepared standby: $key (${file.length() / 1024} KB)")
+        _state.value = _state.value.copy(preloadedKeys = _state.value.preloadedKeys + key)
+        DebugLog.info("preview standby ready [$slot]: $key (${file.length() / 1024} KB)")
         return true
     }
 
+    /**
+     * Preload a track's 30s preview onto local disk (call on IO thread).
+     * When [prepareStandby] is true, also pre-prepares a standby MediaPlayer in [standbySlot] so
+     * switching to [key] starts playback immediately (< 5 ms).
+     */
+    fun preload(
+        key: String,
+        url: String,
+        prepareStandby: Boolean = false,
+        standbySlot: StandbySlot = StandbySlot.PERSONAL,
+    ): Boolean {
+        if (!isAllowedPreviewUrl(url)) return false
+        cache.getOrFetch(key, url) ?: return false
+        _state.value = _state.value.copy(preloadedKeys = _state.value.preloadedKeys + key)
+        if (!prepareStandby) return true
+        return prepareStandbyFromCache(key, standbySlot)
+    }
+
     /** Preload using the first downloadable URL from [urls] (fallback cascade). */
-    fun preloadAny(key: String, urls: List<String>, prepareStandby: Boolean = false): Boolean {
+    fun preloadAny(
+        key: String,
+        urls: List<String>,
+        prepareStandby: Boolean = false,
+        standbySlot: StandbySlot = StandbySlot.PERSONAL,
+    ): Boolean {
         for (url in urls) {
-            if (url.isNotBlank() && preload(key, url, prepareStandby)) return true
+            if (url.isNotBlank() && preload(key, url, prepareStandby, standbySlot)) return true
         }
         return false
     }
@@ -325,13 +347,12 @@ class PreviewPlayer(
             return
         }
 
-        // Fast path: promote pre-prepared standby MediaPlayer with zero buffering!
+        // Fast path: promote pre-prepared standby MediaPlayer (from either Personal or Random slot) with zero buffering!
         val promoted: MediaPlayer? = synchronized(playerLock) {
-            if (standbyKey == track.key && standbyPlayer != null) {
-                val p = standbyPlayer
-                standbyPlayer = null
-                standbyKey = ""
-                p
+            val match = standbyPlayers.entries.firstOrNull { it.value.key == track.key }
+            if (match != null) {
+                standbyPlayers.remove(match.key)
+                match.value.player
             } else null
         }
 
@@ -550,11 +571,14 @@ class PreviewPlayer(
         }
     }
 
-    fun clearStandby() {
+    fun clearStandby(slot: StandbySlot? = null) {
         synchronized(playerLock) {
-            releasePlayerLocked(standbyPlayer)
-            standbyPlayer = null
-            standbyKey = ""
+            if (slot == null) {
+                standbyPlayers.values.forEach { releasePlayerLocked(it.player) }
+                standbyPlayers.clear()
+            } else {
+                releasePlayerLocked(standbyPlayers.remove(slot)?.player)
+            }
         }
     }
 
